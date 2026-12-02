@@ -30,9 +30,9 @@ import {
   CHEST_XP_PER_POINT,
   CHEST_PAY_PER_POINT,
   type DailyBlock,
-  PET_PERKS,
-  perkAmount,
-  petXpBoost,
+  armyXpBoost,
+  armyPackLuck,
+  type BeastLike,
   canLearn,
   skillById,
   ABILITY_INFO,
@@ -331,8 +331,8 @@ export async function completeQuest(
   const golden = extras.goldenFor(summary, quest, day)
   // Skill tree XP and the active pet's perk (src/engine/progression.ts); Golden Touch makes Golden Quests ×4.
   const prog = summary.progression.effects
-  const activePet = summary.extras.pets?.active
-  const petBoost = activePet && !activePet.def.human && activePet.condition !== 'dead' ? petXpBoost({ id: activePet.def.id, rarity: activePet.def.rarity, level: activePet.level, evolved: activePet.evolved }, quest.stat) : 1
+  // Every shadow beast you own helps: the one leading gives its full perk, the rest half.
+  const petBoost = armyXpBoost(beastsOf(summary), quest.stat)
   const goldenMult = prog.goldenMult ?? GOLDEN_XP_MULT
   // Comeback (src/engine/motivation.ts): the day after a miss, dailies pay double XP.
   const comeback = quest.kind === 'daily' && summary.motivation.comeback ? COMEBACK_MULT : 1
@@ -1436,8 +1436,7 @@ export async function dropLoot(source: DropSource, sourceId: string, opts: { min
   // A card pack is put together in the background and opens when it's ready:
   // 5 funny cards plus 1 girl card (2 for big quests or a lucky roll).
   const snap = (await snapshot()).summary
-  const active = snap.extras.pets?.active
-  const packPerk = active && PET_PERKS[active.def.id]?.kind === 'packLuck' && active.condition !== 'dead' ? perkAmount({ id: active.def.id, rarity: active.def.rarity, level: active.level, evolved: active.evolved }) : 0
+  const packPerk = armyPackLuck(beastsOf(snap))
   const girls = opts.girls ?? packGirls(source, sourceId, surpriseSeed(player), snap.progression.effects.doubleGirl + packPerk)
   const { forgePackDrop } = await import('./forge')
   void forgePackDrop(packRarities(rarity, girls), source, sourceId, secrets)
@@ -1689,4 +1688,25 @@ export async function openChest(): Promise<string | null> {
   if (points >= CHEST_PACK_POINTS) await dropLoot('chest', sourceId, { minRarity: points >= 7 ? 'epic' : 'rare' })
   await announceProgress(summary)
   return null
+}
+
+/** Your shadow beasts (every pet you own, not human companions), for army-wide perks. */
+export function beastsOf(summary: Summary): BeastLike[] {
+  const pets = summary.extras.pets
+  if (!pets) return []
+  return pets.owned.filter(p => !p.def.human).map(p => ({ id: p.def.id, rarity: p.def.rarity, level: p.level, evolved: p.evolved, active: p.def.id === pets.active.def.id, dead: p.condition === 'dead' }))
+}
+
+/** One-time declutter (owner, Dec 2026: "the app is getting clunky"): hides what they said they don't use. Nothing is deleted. */
+const DECLUTTER = 'declutter-2026-12'
+export async function applyDeclutter(): Promise<void> {
+  const player = await db.players.get(LOCAL_USER)
+  if (!player || player.dismissedNotices?.includes(DECLUTTER)) return
+  if (player.createdAt > new Date(2026, 11, 3).getTime()) return
+  const off: FeatureKey[] = ['focus', 'bosses', 'party', 'plans', 'penalties']
+  await db.players.update(LOCAL_USER, {
+    features: { ...(player.features ?? {}), ...Object.fromEntries(off.map(k => [k, false])) },
+    dismissedNotices: [...(player.dismissedNotices ?? []), DECLUTTER],
+    updatedAt: Date.now(),
+  })
 }

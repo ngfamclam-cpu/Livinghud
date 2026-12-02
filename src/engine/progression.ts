@@ -193,6 +193,41 @@ export function petXpBoost(p: PetLike | null, stat: StatKey): number {
   return 1
 }
 
+// ---- Shadow beasts: pets fight in the Legion (owner, Dec 2026: "make the pets
+// incorporated as shadow legion", keeping pet care). Every pet you own helps the
+// army: the one leading (your active pet) gives its full perk, the rest half. ----
+
+export const BEAST_SHARE = 0.5
+
+export interface BeastLike extends PetLike {
+  active: boolean
+  /** Ghosts don't fight. */
+  dead: boolean
+}
+
+/** Quest XP multiplier from your whole pack of beasts for a quest of this stat. */
+export function armyXpBoost(beasts: BeastLike[], stat: StatKey): number {
+  let bonus = 0
+  for (const b of beasts) {
+    if (b.dead) continue
+    const perk = PET_PERKS[b.id]
+    if (perk?.kind === 'allXp' || (perk?.kind === 'statXp' && perk.stat === stat)) bonus += perkAmount(b) * (b.active ? 1 : BEAST_SHARE)
+  }
+  return 1 + Math.min(0.5, bonus)
+}
+
+/** Extra chance of a second girl card from your beasts with pack luck. */
+export function armyPackLuck(beasts: BeastLike[]): number {
+  let luck = 0
+  for (const b of beasts) if (!b.dead && PET_PERKS[b.id]?.kind === 'packLuck') luck += perkAmount(b) * (b.active ? 1 : BEAST_SHARE)
+  return Math.min(0.4, luck)
+}
+
+/** A beast's strength in the Legion. */
+export function beastPower(b: PetLike): number {
+  return Math.round(10 * b.level * (RARITY_POWER[b.rarity] ?? 1) * (b.evolved ? EVOLVED_BOOST : 1))
+}
+
 export type PetAbility = 'spark' | 'fetch' | 'foresight'
 /** Pets learn their daily ability at this level. */
 export const ABILITY_LEVEL = 3
