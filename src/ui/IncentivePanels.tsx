@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
-import { COMBO_MAX, PACK_MILESTONES, SECRET_UNLOCKS, featureOn, type Player, type Summary } from '../engine'
-import { clearPenaltyQuest, spendShield } from '../db/actions'
+import { useEffect, useState } from 'react'
+import { CHEST_PACK_POINTS, CHEST_XP_PER_POINT, COMBO_MAX, PACK_MILESTONES, SECRET_UNLOCKS, featureOn, type Player, type Summary } from '../engine'
+import { clearPenaltyQuest, openChest, spendShield } from '../db/actions'
 import { SystemWindow } from './SystemWindow'
 import { Bar } from './Bar'
 
@@ -62,6 +62,28 @@ export function ComboPanel({ summary, dailiesLeft }: { summary: Summary; dailies
         {nextSecret ? ` · secret series at a ${nextSecret.combo}-day combo (best: ${s.bestCombo})` : ' · all secret series unlocked'}
         {` · 🛡 ${s.shields} shield${s.shields === 1 ? '' : 's'}`}
       </p>
+      <WeeklyChest summary={summary} />
     </SystemWindow>
+  )
+}
+
+/** The weekly chest: every good day adds a gem, a missed day knocks half of one off; it opens on Sunday. */
+function WeeklyChest({ summary }: { summary: Summary }) {
+  const c = summary.motivation.chest
+  const [msg, setMsg] = useState('')
+  const lastWeek = c.openable && c.openable !== c.week
+  return (
+    <div className="weekly-chest">
+      <div className="row">
+        <span className="chest-icon" aria-hidden="true">{c.points >= CHEST_PACK_POINTS ? '🎁' : '📦'}</span>
+        <span className="grow">
+          <b>Weekly chest</b> <span className="chest-gems" aria-label={`${c.points} of 7`}>{'◆'.repeat(c.points)}<span className="muted">{'◇'.repeat(Math.max(0, 7 - c.points))}</span></span>
+          <br />
+          <small className="muted">Each good day adds a gem ({CHEST_XP_PER_POINT} XP + money); a missed day knocks half a gem off. {CHEST_PACK_POINTS}+ gems adds a card pack. Opens Sunday.</small>
+        </span>
+        {c.openable && <button className="small" onClick={() => void openChest().then(r => setMsg(r ?? ''))}>{lastWeek ? `Open last week's (${c.openablePoints})` : 'Open'}</button>}
+      </div>
+      {msg && <small className="muted">{msg}</small>}
+    </div>
   )
 }

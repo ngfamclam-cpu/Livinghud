@@ -47,6 +47,8 @@ export interface IncentiveSettings {
   menu: string[]
   /** Lock the Shop while a Penalty Quest is open. */
   lockShop: boolean
+  /** "Earn your weekend": the weekend menu needs 5 good days out of the last 7 (on unless switched off). */
+  earnWeekend?: boolean
   /** The day these rules started: nothing before it counts. */
   since: string
 }
@@ -60,6 +62,12 @@ export function fellShort(log: PlayLog, day: string, minRate = DEFAULT_MIN_RATE)
   if (log.restDays.has(day)) return false
   const dueNow = due(log, day).length
   if (dueNow === 0) return false
+  // Core 3 (owner, Dec 2026): when you've picked core dailies, the day is good once every core one due is done.
+  const core = due(log, day).filter(d => log.core?.has(d.id))
+  if (core.length) {
+    const doneSet = log.doneOn.get(day) ?? new Set()
+    return core.some(d => !doneSet.has(d.id))
+  }
   const done = dueNow - missedOn(log, day)
   return done / dueNow < Math.min(1, Math.max(0.5, minRate)) - 1e-9
 }
@@ -75,6 +83,14 @@ export interface PlayLog {
   /** Quest ids completed on each game day. */
   doneOn: Map<string, Set<string>>
   restDays: Set<string>
+  /** Your Core 3 daily ids: when set, they alone decide a good day. */
+  core?: Set<string>
+}
+
+/** A good day: not short (Core 3 done, or the minimum share). Recovery Days count as good; days with nothing due don't. */
+export function goodDay(log: PlayLog, day: string, minRate = DEFAULT_MIN_RATE): boolean {
+  if (log.restDays.has(day)) return true
+  return due(log, day).length > 0 && !fellShort(log, day, minRate)
 }
 
 const due = (log: PlayLog, day: string) => log.dailies.filter(d => d.since <= day)
@@ -210,7 +226,9 @@ export function incentiveState(log: PlayLog, settings: IncentiveSettings, clears
   const best = bestCombo(log, today, start)
   const perfect = perfectDays(log, start, today)
   const cleared = new Set(clears.map(x => x.day))
-  const open = penaltiesOn ? penaltyDays(log, settings, today).filter(d => !cleared.has(d)) : []
+  // Fresh start (owner, Dec 2026: "missing the dailies building up"): only today's Penalty Quest
+  // (from yesterday) can be open; older ones are forgiven, so misses never pile up.
+  const open = penaltiesOn ? penaltyDays(log, settings, today).filter(d => d === today && !cleared.has(d)) : []
   const first = open[0]
   return {
     combo: c,

@@ -8,15 +8,25 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
   const current = player.incentives ?? defaultIncentives('')
   const [minRate, setMinRate] = useState(current.minRate ?? DEFAULT_MIN_RATE)
   const [lockShop, setLockShop] = useState(current.lockShop)
+  const [earnWeekend, setEarnWeekend] = useState(current.earnWeekend !== false)
+  const [nudgeCopied, setNudgeCopied] = useState(false)
   const [menu, setMenu] = useState<string[]>(current.menu)
   const [newItem, setNewItem] = useState('')
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
   const token = player.settings.triggerToken
   const statusLink = token ? `${location.origin}/api/trigger?t=${token}&status=1` : ''
+  const nudgeLink = token ? `${location.origin}/api/trigger?t=${token}&nudge=1` : ''
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      prompt('Copy this link:', text)
+    }
+  }
 
   const save = async () => {
-    await saveIncentiveSettings({ minRate, lockShop, menu })
+    await saveIncentiveSettings({ minRate, lockShop, menu, earnWeekend })
     setSaved(true)
   }
   const copy = async () => {
@@ -39,6 +49,18 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
         <li><b>Secret series:</b> {SECRET_UNLOCKS.map(s => `${s.series[0].toUpperCase()}${s.series.slice(1)} at a ${s.combo}-day combo`).join(', ')}.</li>
         <li><b>Shields:</b> one for every perfect week (Monday to Sunday). Spend it to cancel a Penalty Quest.</li>
       </ul>
+
+      <h3>Good days</h3>
+      <ul className="plain-list">
+        <li><b>Fresh start:</b> misses never pile up. Only today's Penalty Quest (from yesterday) can be open; older ones are forgiven.</li>
+        <li><b>Comeback:</b> the day after a miss, every daily pays double XP.</li>
+        <li><b>Core 3 and runs:</b> star your core dailies and set morning/evening runs on the Quests board.</li>
+        <li><b>Weekly chest:</b> every good day adds a gem; open it on Sunday.</li>
+      </ul>
+      <label className="toggle-line">
+        <input type="checkbox" checked={earnWeekend} onChange={e => { setEarnWeekend(e.target.checked); setSaved(false) }} />
+        <span>Earn your weekend: the weekend menu (drinks, food, tickets, dates, purchases) needs 5 good days out of the last 7</span>
+      </label>
 
       <h3>Penalty Quest</h3>
       <label>
@@ -69,6 +91,30 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
         {saved && <span className="cleared">Saved</span>}
         <button className="small" onClick={save}>Save</button>
       </div>
+
+      <h3>Daily nudges (MacroDroid)</h3>
+      {!token ? (
+        <button className="small" onClick={() => ensureTriggerToken()}>Set up phone links</button>
+      ) : (
+        <>
+          <p className="muted">Your phone reminds you about a daily about 15 minutes after the time you usually do it, if it's still not done. The app learns your usual times from your last two weeks.</p>
+          <div className="row">
+            <code className="grow link-code">{nudgeLink}</code>
+            <button className="ghost small" onClick={() => void copyText(nudgeLink).then(() => { setNudgeCopied(true); setTimeout(() => setNudgeCopied(false), 2000) })}>{nudgeCopied ? 'Copied' : 'Copy'}</button>
+          </div>
+          <details className="howto">
+            <summary>How to set it up</summary>
+            <ol>
+              <li>In MacroDroid tap <b>Add Macro</b>.</li>
+              <li><b>Trigger:</b> Date/Time → <b>Regular Interval</b> → every 30 minutes (or Day/Time Trigger for set hours).</li>
+              <li><b>Action 1:</b> Connectivity → <b>HTTP Request</b> → GET, paste the link above, <b>Save response to variable</b> (e.g. <code>nudge</code>).</li>
+              <li><b>Action 2:</b> Conditions/Loops → <b>If</b> → Variable <code>nudge</code> <b>does not contain</b> <code>"nudge":null</code>.</li>
+              <li>Inside the If: Notification → <b>Display Notification</b>: "LivingHUD: time for your daily" (tap it to open the app). Add <b>End If</b>, name it "Daily nudge" and save.</li>
+            </ol>
+            <p className="muted">Each check is one small request, about 30 a day, well inside the free limits.</p>
+          </details>
+        </>
+      )}
 
       <h3>Phone game lock (MacroDroid)</h3>
       {!token ? (

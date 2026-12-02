@@ -75,6 +75,8 @@ export interface Player {
   legion?: import('./extras').LegionPrefs
   /** Reward ideas starred in the Shop to work toward. */
   favoriteRewards?: string[]
+  /** Core 3 dailies and morning/evening runs (src/engine/motivation.ts). */
+  dailyPlan?: { core?: string[]; blocks?: Record<string, import('./motivation').DailyBlock> }
   /** Skills learned in the skill tree, in the order they were learned (see src/engine/progression.ts). */
   skills?: string[]
   /** Every change of the monthly budget, oldest first (see settleEarnings). */

@@ -84,3 +84,32 @@ export async function pushPenaltyStatus(locked: boolean, task: string): Promise<
     // ignore
   }
 }
+
+const NUDGE_KEY = 'livinghud-nudges-sent'
+
+/**
+ * Tells the server which dailies are still undone today and when you usually do
+ * them (15 minutes after your usual time), so a MacroDroid check can remind you.
+ * Only sends when the list changes.
+ */
+export async function pushNudges(items: { title: string; at: number }[]): Promise<void> {
+  const token = (await db.players.get(LOCAL_USER))?.settings.triggerToken
+  if (!token) return
+  const value = JSON.stringify(items)
+  try {
+    if (localStorage.getItem(NUDGE_KEY) === value) return
+  } catch {
+    // ignore
+  }
+  const res = await fetch(`${ENDPOINT}?t=${encodeURIComponent(token)}&setnudges=1`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ items }),
+  }).catch(() => null)
+  if (!res?.ok) return
+  try {
+    localStorage.setItem(NUDGE_KEY, value)
+  } catch {
+    // ignore
+  }
+}

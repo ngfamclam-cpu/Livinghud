@@ -1,4 +1,6 @@
 import { HunterCard } from './Skills'
+import { DailyMotivation } from './DailyMotivation'
+import { dailyGroups } from './dailyGroups'
 import { Fragment, useState, type ReactNode } from 'react'
 import { DAY_NAMES, HP_PER_CLEAN_DAY, KNOCKOUT_DOLLARS, LOW_HP, MAX_HP, NORMAL_XP_PER_MISS, addDays, featureOn, dayExercises, formatAmount, questReward, dailyWeight, type Bill, type Completion, type DayGoals, type LootDrop, type Transaction, type Memory, type Player, type Quest, type Summary, type SurpriseClear, statName } from '../engine'
 import { acceptRoutineOffer, completeQuest, declineRoutineOffer, undoQuest } from '../db/actions'
@@ -118,22 +120,35 @@ export function Hud({ player, quests, summary, onStartWorkout, onFocus, onJourna
               {doneCount === dailies.length && dailies.length > 0 && (
                 <p className="system-line clear">All daily quests cleared. Rest well, Player.</p>
               )}
-              <ul className="quests">
-                {dailies.map(q => (
-                  <QuestRow
-                    key={q.id}
-                    quest={q}
-                    done={summary.todayDone.get(q.id)}
-                    streak={summary.streaks.get(q.id) ?? 0}
-                    routine={q.templateId === 'str-routine' ? summary.routine : null}
-                    onStartWorkout={onStartWorkout}
-                    pay={payOf(q)}
-                    onPhoto={q.templateId === 'int-photo' ? () => onLifeLog(true) : undefined}
-                    onPlan={q.templateId === 'agi-plan' ? () => setPlanning(true) : undefined}
-                    golden={summary.extras.golden === q.id}
-                  />
-                ))}
-              </ul>
+              <DailyMotivation summary={summary} />
+              {dailyGroups(dailies, summary).map(g => (
+                <div key={g.key} className={`daily-group g-${g.key}`}>
+                  {g.title && (
+                    <div className="daily-group-head">
+                      <b>{g.title}</b>
+                      <small className="muted">{g.note(now)}</small>
+                    </div>
+                  )}
+                  <ul className="quests">
+                    {g.quests.map(q => (
+                      <QuestRow
+                        key={q.id}
+                        quest={q}
+                        done={summary.todayDone.get(q.id)}
+                        streak={summary.streaks.get(q.id) ?? 0}
+                        routine={q.templateId === 'str-routine' ? summary.routine : null}
+                        onStartWorkout={onStartWorkout}
+                        pay={payOf(q)}
+                        onPhoto={q.templateId === 'int-photo' ? () => onLifeLog(true) : undefined}
+                        onPlan={q.templateId === 'agi-plan' ? () => setPlanning(true) : undefined}
+                        golden={summary.extras.golden === q.id}
+                        core={summary.motivation.core.includes(q.id)}
+                        badDay={summary.motivation.badDay}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </SystemWindow>
           ),
     combo:
@@ -275,6 +290,10 @@ interface RowProps {
   onPlan?: () => void
   /** Today's Golden Quest: triple XP and an Epic+ card. */
   golden?: boolean
+  /** One of your Core 3. */
+  core?: boolean
+  /** Bad-day mode: the minimum version is the main button. */
+  badDay?: boolean
 }
 
 const PANEL_SHORT: Record<PanelId, string> = {
@@ -296,7 +315,7 @@ const PANEL_SHORT: Record<PanelId, string> = {
   hunter: 'hunter',
 }
 
-function QuestRow({ quest, done, streak = 0, routine, onStartWorkout, onPhoto, pay, onPlan, golden }: RowProps) {
+function QuestRow({ quest, done, streak = 0, routine, onStartWorkout, onPhoto, pay, onPlan, golden, core, badDay }: RowProps) {
   const [open, setOpen] = useState(false)
   const routineParts = routine
     ? [
@@ -306,10 +325,10 @@ function QuestRow({ quest, done, streak = 0, routine, onStartWorkout, onPhoto, p
       ]
     : []
   return (
-    <li className={`quest ${done ? 'done' : ''} ${golden ? 'golden' : ''}`}>
+    <li className={`quest ${done ? 'done' : ''} ${golden ? 'golden' : ''} ${core ? 'core' : ''}`}>
       <button className="quest-main" onClick={() => setOpen(o => !o)} aria-expanded={open}>
         <span className="stat-key">{statName(quest.stat)}</span>
-        <span className="quest-title">{quest.title}{golden && <span className="golden-tag" title="Golden Quest: triple XP, a dollar bonus and an Epic-or-better card"> ✦ GOLDEN ×3</span>}</span>
+        <span className="quest-title">{core && <span className="core-star" title="Core daily: these decide a good day">★ </span>}{quest.title}{golden && <span className="golden-tag" title="Golden Quest: triple XP, a dollar bonus and an Epic-or-better card"> ✦ GOLDEN ×3</span>}</span>
         {pay && !done && <span className="quest-pay" title="Full version pays">{money(pay.dollars)}</span>}
         {streak > 0 && <span className="streak" title={`${streak}-day streak`}>{streak}d</span>}
       </button>
@@ -341,10 +360,17 @@ function QuestRow({ quest, done, streak = 0, routine, onStartWorkout, onPhoto, p
         ) : onPlan ? (
           <button className="small" onClick={onPlan}>Write top 3</button>
         ) : (
-          <>
-            <button className="ghost small" onClick={() => completeQuest(quest, 'min')}>Minimum</button>
-            <button className="small" onClick={() => completeQuest(quest, 'full')}>Complete</button>
-          </>
+          badDay ? (
+            <>
+              <button className="ghost small" onClick={() => completeQuest(quest, 'full')}>Full</button>
+              <button className="small" onClick={() => completeQuest(quest, 'min')} title={quest.minVersion}>Minimum</button>
+            </>
+          ) : (
+            <>
+              <button className="ghost small" onClick={() => completeQuest(quest, 'min')}>Minimum</button>
+              <button className="small" onClick={() => completeQuest(quest, 'full')}>Complete</button>
+            </>
+          )
         )}
       </div>
     </li>
