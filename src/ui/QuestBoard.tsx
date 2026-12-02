@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { DAILY_TEMPLATES, featureOn, MAIN_TEMPLATES, SIDE_TEMPLATES, SIDE_XP, SIDE_PAY_SHARE, type Completion, type Player, type Quest, type StatKey, type Summary, statName } from '../engine'
-import { addCustomMain, addDailyQuest, addMainFromTemplate, addSideFromTemplate, addSideQuest, archiveQuest } from '../db/actions'
+import { CORE_MAX, type DailyBlock, DAILY_TEMPLATES, featureOn, MAIN_TEMPLATES, SIDE_TEMPLATES, SIDE_XP, SIDE_PAY_SHARE, type Completion, type Player, type Quest, type StatKey, type Summary, statName } from '../engine'
+import { addCustomMain, addDailyQuest, addMainFromTemplate, addSideFromTemplate, addSideQuest, archiveQuest, setCoreDaily, setDailyBlock } from '../db/actions'
 import { SystemWindow } from './SystemWindow'
 import { Bosses } from './Bosses'
 import { QuestOffers } from './QuestOffers'
 import { money } from './format'
 
 export function QuestBoard({ player, quests, completions, summary, onFight }: { player: Player; quests: Quest[]; completions: Completion[]; summary: Summary; onFight: (bossId: string) => void }) {
+  const [coreMsg, setCoreMsg] = useState('')
   const active = quests.filter(q => q.active)
   const activeTemplates = new Set(active.map(q => q.templateId))
   const dailies = active.filter(q => q.kind === 'daily').sort((a, b) => a.createdAt - b.createdAt)
@@ -34,14 +35,26 @@ export function QuestBoard({ player, quests, completions, summary, onFight }: { 
 
       <SystemWindow title={`Your daily quests · ${dailies.length}`}>
         <p className="muted">Dailies share the monthly budget, so adding one lowers each daily's pay a little and removing one raises it. Past earnings stay.</p>
-        <ul className="board-list">
-          {dailies.map(q => (
-            <li key={q.id}>
-              <span className="stat-key">{statName(q.stat)}</span>
-              <span className="quest-title">{q.title}</span>
-              <button className="ghost small" onClick={() => remove(q)}>Remove</button>
-            </li>
-          ))}
+        <p className="muted">★ Star up to {CORE_MAX} as your Core: when they're done it's a good day (no Penalty Quest, and it counts toward your weekend and the weekly chest); the rest are bonus. Put dailies in a ☀ morning run (done by noon) or a 🌙 evening run (done by bedtime) for +15 XP when you clear the whole run in time.</p>
+        {coreMsg && <p className="system-line">{coreMsg}</p>}
+        <ul className="board-list daily-plan-list">
+          {dailies.map(q => {
+            const isCore = (player.dailyPlan?.core ?? []).includes(q.id)
+            const block = player.dailyPlan?.blocks?.[q.id] ?? ''
+            return (
+              <li key={q.id}>
+                <button className={`ghost small icon core-toggle ${isCore ? 'on' : ''}`} aria-pressed={isCore} aria-label={isCore ? `Unstar ${q.title}` : `Make ${q.title} a core daily`} title={isCore ? 'Core daily' : 'Make it core'} onClick={() => void setCoreDaily(q.id, !isCore).then(r => setCoreMsg(r ?? ''))}>{isCore ? '★' : '☆'}</button>
+                <span className="stat-key">{statName(q.stat)}</span>
+                <span className="quest-title">{q.title}</span>
+                <select className="block-select" value={block} aria-label={`Run for ${q.title}`} onChange={e => void setDailyBlock(q.id, (e.target.value || null) as DailyBlock | null)}>
+                  <option value="">Anytime</option>
+                  <option value="morning">☀ Morning</option>
+                  <option value="evening">🌙 Evening</option>
+                </select>
+                <button className="ghost small" onClick={() => remove(q)}>Remove</button>
+              </li>
+            )
+          })}
         </ul>
         <h3>Add from the library</h3>
         <div className="choices">

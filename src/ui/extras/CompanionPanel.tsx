@@ -5,7 +5,7 @@ import { HumanPanel } from './HumanPanel'
 import { PetSwitcher } from './PetSwitcher'
 import { SystemWindow } from '../SystemWindow'
 import { PetPortrait } from './PetPortrait'
-import { ABILITY_INFO, ABILITY_LEVEL, PET_PERKS, perkText, statName } from '../../engine'
+import { ABILITY_INFO, ABILITY_LEVEL, PET_PERKS, cheerLine, perkText, statName } from '../../engine'
 import { triggerPetAbility } from '../../db/actions'
 import { petLook, petLookKey, petPhoto, useAutoLooks } from '../../db/looks'
 
@@ -91,7 +91,10 @@ function PetPanel({ summary, dailiesTotal, dailiesDone, onPets }: PanelProps) {
       : cond === 'critical' ? `*barely breathing* ${c.name} needs you. Clear your dailies today or they won't make it.`
         : cond === 'sick' ? `*coughs* ${c.name} doesn't feel well. A perfect day would help.`
           : null
-  const line = say ?? sickLine ?? companionLine(
+  // Pets cheer you on: near the end of your dailies, before bed, and when you finish.
+  const minutesToBed = Math.round((summary.motivation.blocks.evening.deadline - Date.now()) / 60000)
+  const cheer = cond === 'dead' ? null : cheerLine(c.name, Math.max(0, dailiesTotal - dailiesDone), dailiesTotal, minutesToBed)
+  const line = say ?? sickLine ?? (tick % 2 === 0 ? cheer : null) ?? companionLine(
     { name: c.name, mood: c.mood, stage: egg ? 'egg' : 'grown', hour: new Date().getHours(), dailiesLeft: Math.max(0, dailiesTotal - dailiesDone), dailiesTotal, combo: summary.incentives?.combo ?? 0 },
     tick,
   )

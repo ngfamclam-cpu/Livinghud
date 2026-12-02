@@ -3,6 +3,8 @@
 // nothing can drift, and syncing devices later only has to merge logs.
 
 import { levelFromXp, type LevelInfo } from './leveling'
+import { BLOCK_XP, CHEST_XP_PER_POINT, CORE_MAX, blockCleared, blockDeadline, chestPoints, comebackDay, mondayOf, openableChest, weekendGate, type DailyBlock } from './motivation'
+import { DEFAULT_MIN_RATE, goodDay } from './incentives'
 import { activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
 import { budgetAt, playerRank, round2, savingsStatus, settleEarnings, type EarningEvent, type SavingsStatus } from './economy'
 import { addDays, dayKey, daysBetween, monthOf, weekOf } from './time'
@@ -78,6 +80,16 @@ export interface Summary {
   recoveryToday: boolean
   /** Every Recovery Day (big nights, lazy-day coupons, Day Off passes). */
   recoveryDays: Set<string>
+  /** Daily motivation: Core 3, comeback, bad-day mode, runs, weekend gate, weekly chest. */
+  motivation: {
+    core: string[]
+    comeback: boolean
+    badDay: boolean
+    goodToday: boolean
+    weekend: { good: number; needed: number; open: boolean; on: boolean }
+    chest: { week: string; points: number; openable: string | null; openablePoints: number }
+    blocks: Record<DailyBlock, { ids: string[]; done: number; cleared: boolean | null; deadline: number }>
+  }
   /** Today's training: where the plan's cycle is, today's exercises, targets and logged progress. */
   routine: {
     plan: TrainingPlan
@@ -242,7 +254,35 @@ export function summarize(
         rolls: rolls.map(r => Number(r.value)), loot, soldiers: legion.soldiers.length, couponsUsed,
       })
     : []
-  const extrasXp = (extrasOn
+  // Daily motivation (src/engine/motivation.ts): Core 3, runs, comeback, weekend gate, weekly chest.
+  const activeDailies = quests.filter(q => q.kind === 'daily' && q.active)
+  const coreIds = (player.dailyPlan?.core ?? []).filter(id => activeDailies.some(q => q.id === id)).slice(0, CORE_MAX)
+  const blocks = player.dailyPlan?.blocks ?? {}
+  const minRate = player.incentives?.minRate ?? DEFAULT_MIN_RATE
+  const playLog = {
+    dailies: activeDailies.map(q => ({ id: q.id, since: dayKey(new Date(q.createdAt), player.settings.resetHour) })),
+    doneOn: extrasDoneOn,
+    restDays: recoveryDays,
+    core: new Set(coreIds),
+  }
+  const clearedAtMap = new Map<string, number>()
+  for (const c of completions) if (allDailyIds.has(c.questId)) clearedAtMap.set(`${c.day}|${c.questId}`, Math.min(clearedAtMap.get(`${c.day}|${c.questId}`) ?? Infinity, c.createdAt))
+  const blockInput = {
+    blocks,
+    dueOn: (d: string) => playLog.dailies.filter(q => q.since <= d).map(q => q.id),
+    clearedAt: (d: string, id: string) => clearedAtMap.get(`${d}|${id}`) ?? null,
+    wakeTime: player.settings.wakeTime,
+    bedTime: player.settings.bedTime,
+  }
+  let blockXp = 0
+  if (Object.keys(blocks).length) {
+    for (let d = startDay; d <= today; d = addDays(d, 1)) {
+      if (blockCleared(blockInput, 'morning', d)) blockXp += BLOCK_XP
+      if (blockCleared(blockInput, 'evening', d)) blockXp += BLOCK_XP
+    }
+  }
+  const chestXp = bonuses.filter(b => b.kind === 'chest').reduce((sum, b) => sum + (Number(b.value) || 0) * CHEST_XP_PER_POINT, 0)
+  const extrasXp = blockXp + chestXp + (extrasOn
     ? rolls.reduce((sum, r) => sum + rollReward(Number(r.value)).xp, 0) + gateClears.length * GATE_XP + hidden.length * HIDDEN_XP
     : 0) + bonuses.filter(b => b.kind === 'ability').reduce((sum, b) => sum + (Number(b.value.split(':')[1]) || 0), 0)
   const jobXp = legionOn ? jobsTaken.reduce((sum, j) => sum + (jobById(j.value)?.xp ?? 0), 0) : 0
@@ -306,6 +346,7 @@ export function summarize(
             dailies: quests.filter(q => q.kind === 'daily' && q.active).map(q => ({ id: q.id, since: dayKey(new Date(q.createdAt), resetHour) })),
             doneOn,
             restDays: recoveryDays,
+            core: new Set(coreIds),
           },
           player.incentives,
           penaltyClears,
@@ -513,6 +554,23 @@ export function summarize(
   const exercises = dayExercises(plan, kind)
 
   return {
+    motivation: (() => {
+      const opened = new Set(bonuses.filter(b => b.kind === 'chest').map(b => b.sourceId.replace(/^chest-/, '')))
+      const openable = openableChest(today, opened)
+      const blockState = (b: DailyBlock) => {
+        const ids = playLog.dailies.filter(q => q.since <= today && blocks[q.id] === b).map(q => q.id)
+        return { ids, done: ids.filter(id => extrasDoneOn.get(today)?.has(id)).length, cleared: blockCleared(blockInput, b, today), deadline: blockDeadline(b, today, player.settings.wakeTime, player.settings.bedTime) }
+      }
+      return {
+        core: coreIds,
+        comeback: comebackDay(playLog, today, startDay, minRate),
+        badDay: bonuses.some(b => b.kind === 'badday' && b.day === today),
+        goodToday: goodDay(playLog, today, minRate),
+        weekend: { ...weekendGate(playLog, today, startDay, minRate), on: player.incentives?.earnWeekend !== false },
+        chest: { week: mondayOf(today), points: chestPoints(playLog, mondayOf(today), today, startDay, minRate), openable, openablePoints: openable ? chestPoints(playLog, openable, today, startDay, minRate) : 0 },
+        blocks: { morning: blockState('morning'), evening: blockState('evening') },
+      }
+    })(),
     recoveryDays,
     progression: {
       skills,

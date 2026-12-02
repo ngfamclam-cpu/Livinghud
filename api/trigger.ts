@@ -8,6 +8,8 @@
 // POST /api/trigger?t=TOKEN&ack=1  {ids: [...]} remove handled completions (the app)
 // GET  /api/trigger?t=TOKEN&status=1            Penalty Zone status for a phone game lock: {locked, task}
 // POST /api/trigger?t=TOKEN&setstatus=1 {locked, task}  the app updates it when a Penalty Quest opens or clears
+// GET  /api/trigger?t=TOKEN&nudge=1             a reminder for MacroDroid: {nudge: "Water + vitamins" | null, left}
+// POST /api/trigger?t=TOKEN&setnudges=1 {items: [{title, at}]}  today's undone dailies and when you usually do them
 //
 // The inbox is one small file per player, updated with version checks so two
 // writes at the same moment can't lose each other. Only a hash of the token is stored.
@@ -60,6 +62,28 @@ export async function handle(request: Request, store: Store = blobStore, now = D
         // A damaged status file reads as unlocked.
       }
       return jsonResponse({ locked: !!status.locked, task: String(status.task ?? '').slice(0, 120) })
+    }
+    // Nudges at your usual time (src/engine/motivation.ts usualMinute): the app keeps the list fresh.
+    const nudgePath = `nudge/${await sha256(token)}.json`
+    if (request.method === 'GET' && url.searchParams.has('nudge')) {
+      const stored = await store.read(nudgePath)
+      let items: { title: string; at: number }[] = []
+      try {
+        if (stored) items = (JSON.parse(stored.body) as { items?: { title: string; at: number }[] }).items ?? []
+      } catch {
+        items = []
+      }
+      const due = items.filter(i => typeof i.at === 'number' && i.at <= now).sort((a, b) => a.at - b.at)
+      return jsonResponse({ nudge: due[0] ? String(due[0].title).slice(0, 80) : null, left: items.length })
+    }
+    if (request.method === 'POST' && url.searchParams.has('setnudges')) {
+      const body = (await request.json().catch(() => ({}))) as { items?: unknown }
+      const items = (Array.isArray(body.items) ? body.items : [])
+        .filter((i): i is { title: string; at: number } => !!i && typeof (i as { title?: unknown }).title === 'string' && typeof (i as { at?: unknown }).at === 'number')
+        .slice(0, 30)
+        .map(i => ({ title: i.title.slice(0, 80), at: i.at }))
+      await store.write(nudgePath, JSON.stringify({ items, updated: now }))
+      return jsonResponse({ ok: true })
     }
     if (request.method === 'POST' && url.searchParams.has('setstatus')) {
       const body = (await request.json().catch(() => ({}))) as { locked?: unknown; task?: unknown }

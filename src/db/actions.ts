@@ -24,6 +24,12 @@ import {
   dailyWeight,
   GOALS_PER_DAY,
   rollRarity,
+  COMEBACK_MULT,
+  CORE_MAX,
+  CHEST_PACK_POINTS,
+  CHEST_XP_PER_POINT,
+  CHEST_PAY_PER_POINT,
+  type DailyBlock,
   PET_PERKS,
   perkAmount,
   petXpBoost,
@@ -328,7 +334,9 @@ export async function completeQuest(
   const activePet = summary.extras.pets?.active
   const petBoost = activePet && !activePet.def.human && activePet.condition !== 'dead' ? petXpBoost({ id: activePet.def.id, rarity: activePet.def.rarity, level: activePet.level, evolved: activePet.evolved }, quest.stat) : 1
   const goldenMult = prog.goldenMult ?? GOLDEN_XP_MULT
-  const reward = { ...base, xp: Math.round(base.xp * bonus * comboBoost * prog.xp * petBoost * (golden ? goldenMult : 1)) }
+  // Comeback (src/engine/motivation.ts): the day after a miss, dailies pay double XP.
+  const comeback = quest.kind === 'daily' && summary.motivation.comeback ? COMEBACK_MULT : 1
+  const reward = { ...base, xp: Math.round(base.xp * bonus * comboBoost * prog.xp * petBoost * comeback * (golden ? goldenMult : 1)) }
   const completion: Completion = {
     id: newId(),
     userId: LOCAL_USER,
@@ -611,6 +619,9 @@ export async function buyWeekend(itemId: string, count = 1, customPrice?: number
     locked: shopLock(summary.incentives, player.incentives, featureOn(player, 'penaltyQuest')),
   }, { realLife: true })
   if (!check.ok) return check.reason
+  // Earn your weekend: the menu opens after 5 good days out of the last 7.
+  const gate = summary.motivation.weekend
+  if (gate.on && !gate.open) return `Earn your weekend first: ${gate.good}/${gate.needed} good days this week`
   const special = item?.special ?? 'none'
   const name = item ? (n > 1 ? `${item.title} ×${n}` : item.title) : label?.trim() ? `${label.trim()}` : `Purchase $${unit}`
   const purchase: Purchase = {
@@ -1624,6 +1635,58 @@ export async function triggerPetAbility(): Promise<string | null> {
   } else {
     emit({ type: 'extra', title: `${pet.name} used ${info.name}`, text: `+${xp} XP!` })
   }
+  await announceProgress(summary)
+  return null
+}
+
+// ---- Daily motivation (src/engine/motivation.ts) ----
+
+/** Stars or unstars a daily as one of your Core 3. Returns why not. */
+export async function setCoreDaily(questId: string, on: boolean): Promise<string | null> {
+  const player = await db.players.get(LOCAL_USER)
+  if (!player) return null
+  const core = (player.dailyPlan?.core ?? []).filter(id => id !== questId)
+  if (on) {
+    if (core.length >= CORE_MAX) return `You already have ${CORE_MAX} core dailies. Unstar one first.`
+    core.push(questId)
+  }
+  await db.players.update(LOCAL_USER, { dailyPlan: { ...(player.dailyPlan ?? {}), core }, updatedAt: Date.now() })
+  return null
+}
+
+/** Puts a daily in the morning run, the evening run, or neither. */
+export async function setDailyBlock(questId: string, block: DailyBlock | null): Promise<void> {
+  const player = await db.players.get(LOCAL_USER)
+  if (!player) return
+  const blocks = { ...(player.dailyPlan?.blocks ?? {}) }
+  if (block) blocks[questId] = block
+  else delete blocks[questId]
+  await db.players.update(LOCAL_USER, { dailyPlan: { ...(player.dailyPlan ?? {}), blocks }, updatedAt: Date.now() })
+}
+
+/** Bad-day mode for today: minimum versions are the plan, and that's fine. Tap again to turn it off. */
+export async function toggleBadDay(): Promise<void> {
+  const { summary } = await snapshot()
+  const existing = await db.bonuses.where('sourceId').equals(`badday-${summary.today}`).toArray()
+  if (existing.length) await db.bonuses.bulkDelete(existing.map(b => b.id))
+  else {
+    await db.bonuses.add({ id: newId(), userId: LOCAL_USER, kind: 'badday', day: summary.today, sourceId: `badday-${summary.today}`, value: '', createdAt: Date.now() })
+    emit({ type: 'extra', title: 'Bad-day mode', text: 'Minimum versions today. They still count, your streaks are safe. Be kind to yourself.' })
+  }
+}
+
+/** Opens the weekly chest: XP and dollars per point, plus a card pack when it's full enough. */
+export async function openChest(): Promise<string | null> {
+  const { summary, player } = await snapshot()
+  const week = summary.motivation.chest.openable
+  if (!week) return 'No chest to open yet: it opens on Sunday'
+  const points = summary.motivation.chest.openablePoints
+  const sourceId = `chest-${week}`
+  if (await db.bonuses.where('sourceId').equals(sourceId).count()) return 'Already opened'
+  await db.bonuses.add({ id: newId(), userId: LOCAL_USER, kind: 'chest', day: summary.today, sourceId, value: String(points), createdAt: Date.now() })
+  const pay = scalePay(points * CHEST_PAY_PER_POINT, player.settings.monthlyBudget)
+  emit({ type: 'extra', title: points ? `Weekly chest: ${points} good day${points === 1 ? '' : 's'}` : 'Weekly chest: empty', text: points ? `+${points * CHEST_XP_PER_POINT} XP and +$${pay.toFixed(2)}${points >= CHEST_PACK_POINTS ? ', plus a card pack!' : '.'}` : 'Fill it next week: every good day adds to it.' })
+  if (points >= CHEST_PACK_POINTS) await dropLoot('chest', sourceId, { minRarity: points >= 7 ? 'epic' : 'rare' })
   await announceProgress(summary)
   return null
 }

@@ -56,8 +56,13 @@ export function WeekendMenu({ player, purchases, summary }: { player: Player; pu
       </p>
       {spend.count > 0 && <p className="system-line">This weekend so far: {money(spend.total)} on {spend.count} thing{spend.count === 1 ? '' : 's'}.</p>}
       {message && <p className="system-line">{message}</p>}
+      {summary.motivation.weekend.on && (
+        summary.motivation.weekend.open
+          ? <p className="weekend-gate open">🔓 Weekend earned: {summary.motivation.weekend.good}/7 good days lately.</p>
+          : <p className="weekend-gate">🔒 Earn your weekend: {summary.motivation.weekend.good}/{summary.motivation.weekend.needed} good days in the last 7. {summary.motivation.weekend.needed - summary.motivation.weekend.good} more good day{summary.motivation.weekend.needed - summary.motivation.weekend.good === 1 ? '' : 's'} opens the menu.</p>
+      )}
 
-      <div className="weekend-grid">
+      <div className={`weekend-grid ${summary.motivation.weekend.on && !summary.motivation.weekend.open ? 'gated' : ''}`}>
         <div className="weekend-item">
           <span className="weekend-emoji" aria-hidden="true">{drink.emoji}</span>
           <b>Drinks</b>

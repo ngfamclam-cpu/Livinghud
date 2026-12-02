@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { summarize } from './engine'
+import { summarize, usualMinute, type Quest, type Completion, type Summary } from './engine'
 import { db, LOCAL_USER } from './db/db'
 import { Onboarding } from './ui/Onboarding'
 import { Hud } from './ui/Hud'
@@ -24,7 +24,7 @@ import { SkillsScreen } from './ui/Skills'
 import { Briefing } from './ui/Briefing'
 import { briefingSeen } from './ui/briefingSeen'
 import { customCard, dayKey, featureOn, setCustomCards, shopLock } from './engine'
-import { pushPenaltyStatus } from './db/triggers'
+import { pushNudges, pushPenaltyStatus } from './db/triggers'
 import { Desktop } from './ui/desktop/Desktop'
 import { CustomizeHud, MoreMenu, type MoreItem } from './ui/More'
 import { RewardsScreen } from './ui/extras/Extras'
@@ -132,6 +132,7 @@ export default function App() {
     <>
       <ThemeApplier theme={featureOn(player, 'loot') && player.theme && summary.themes.includes(player.theme) ? player.theme : 'system'} />
       <PenaltyStatusSync locked={!!lock} task={lock ? (summary.incentives?.penalty?.task ?? '') : ''} />
+      <NudgeSync items={nudgeItems(quests, data.completions, summary)} />
     </>
   )
   const briefing = showBriefing && (
@@ -259,6 +260,27 @@ export default function App() {
 }
 
 /** Keeps the phone game-lock link in step with the Penalty Zone (sends only on change). */
+/** Today's undone dailies and when to nudge you: 15 minutes after the time you usually clear each one. */
+function nudgeItems(quests: Quest[], completions: Completion[], summary: Summary): { title: string; at: number }[] {
+  if (summary.recoveryToday) return []
+  const [y, m, d] = summary.today.split('-').map(Number)
+  return quests
+    .filter(q => q.kind === 'daily' && q.active && !summary.todayDone.has(q.id))
+    .flatMap(q => {
+      const usual = usualMinute(completions.filter(c => c.questId === q.id).sort((a, b) => a.createdAt - b.createdAt).map(c => c.createdAt))
+      return usual === null ? [] : [{ title: q.title, at: new Date(y, m - 1, d, 0, usual + 15).getTime() }]
+    })
+    .sort((a, b) => a.at - b.at)
+}
+
+function NudgeSync({ items }: { items: { title: string; at: number }[] }) {
+  const key = JSON.stringify(items)
+  useEffect(() => {
+    void pushNudges(JSON.parse(key))
+  }, [key])
+  return null
+}
+
 function PenaltyStatusSync({ locked, task }: { locked: boolean; task: string }) {
   useEffect(() => {
     void pushPenaltyStatus(locked, task)

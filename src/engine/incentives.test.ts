@@ -83,17 +83,18 @@ describe('penalty quests', () => {
     expect(penaltyTask('2026-10-03', 'seed', [])).toBe(penaltyTask('2026-10-03', 'seed', DEFAULT_PENALTY_MENU))
   })
 
-  it('stay open until cleared or shielded, and pay perfect-day XP', () => {
+  it('only today\'s can be open (older ones are forgiven), shields clear it, and perfect days pay XP', () => {
     const l = log({ ...days(5, 11), '2026-10-12': 0 })
     const settings = { ...defaultIncentives('2026-10-05'), threshold: 2 }
+    // Oct 12 and 13 were both missed: only today's (from Oct 13) is open, Oct 13's is forgiven.
     const open = incentiveState(l, settings, [], '2026-10-14', 's', true)
-    expect(open.penalty?.day).toBe('2026-10-13')
-    expect(open.penalty?.daysOpen).toBe(1)
+    expect(open.penalty?.day).toBe('2026-10-14')
+    expect(open.penalty?.daysOpen).toBe(0)
     expect(open.shields).toBe(1)
     expect(open.perfectXp).toBe(7 * PERFECT_DAY_XP)
-    const shielded = incentiveState(l, settings, [{ day: '2026-10-13', kind: 'shield' }], '2026-10-14', 's', true)
-    // Oct 13 was missed too, so the next one is already waiting.
-    expect(shielded.penalty?.day).toBe('2026-10-14')
+    expect(incentiveState(l, settings, [], '2026-10-13', 's', true).penalty?.day).toBe('2026-10-13')
+    const shielded = incentiveState(l, settings, [{ day: '2026-10-14', kind: 'shield' }], '2026-10-14', 's', true)
+    expect(shielded.penalty).toBeNull()
     expect(shielded.shields).toBe(0)
     expect(incentiveState(l, settings, [], '2026-10-14', 's', false).penalty).toBeNull()
   })

@@ -1299,3 +1299,25 @@ span.routine-done.ok { color: var(--good); }
 .pet-ability { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) { .rank-up-letter, .rank-up-wave, :root[data-hunter="S"] .system-window { animation: none !important; } }
 .weekend-purchase.day-off { border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+
+/* ---- Daily motivation: core, runs, comeback, bad day, chest, weekend gate ---- */
+.daily-motivation { margin-bottom: 8px; }
+.comeback-line { margin: 0 0 6px; padding: 6px 10px; border-radius: 8px; color: #ffb36b; background: rgba(255, 140, 50, 0.1); border: 1px solid rgba(255, 140, 50, 0.4); }
+.badday-line { margin: 0 0 6px; padding: 6px 10px; border-radius: 8px; color: #b8c7ff; background: rgba(120, 140, 255, 0.08); border: 1px solid rgba(120, 140, 255, 0.35); }
+.good-day { font-size: 0.85rem; color: var(--muted, #8a97ad); }
+.good-day.yes { color: var(--good); font-weight: 700; }
+.daily-group { margin-top: 8px; }
+.daily-group-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 6px 2px 4px; flex-wrap: wrap; }
+.daily-group.g-core .daily-group-head b { color: var(--gold); }
+.quest.core { border-left: 3px solid var(--gold); }
+.core-star { color: var(--gold); }
+.core-toggle { font-size: 1.1rem; color: var(--muted, #8a97ad); }
+.core-toggle.on { color: var(--gold); }
+.daily-plan-list li { flex-wrap: wrap; }
+.block-select { width: auto; padding: 4px 6px; font-size: 0.8rem; }
+.weekly-chest { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
+.chest-icon { font-size: 1.6rem; }
+.chest-gems { letter-spacing: 2px; color: var(--accent); }
+.weekend-gate { padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255, 207, 92, 0.5); color: var(--gold); background: rgba(255, 207, 92, 0.08); }
+.weekend-gate.open { border-color: color-mix(in srgb, var(--good) 50%, transparent); color: var(--good); background: transparent; }
+.weekend-grid.gated { opacity: 0.55; }

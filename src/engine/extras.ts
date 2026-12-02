@@ -9,6 +9,7 @@
 // overflow into the Vault.
 // Original names throughout (the look is inspired by Solo Leveling, not copied).
 
+import { CHEST_PAY_PER_POINT } from './motivation'
 import { addDays } from './time'
 import type { Boss, Completion, LootDrop, Quest } from './types'
 
@@ -30,7 +31,7 @@ const startOfDay = (day: string) => {
 }
 
 /** Saved moments: rolls, Red Gate clears, coupons (earned and used), wildcards (earned and used), job changes. */
-export type BonusKind = 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability'
+export type BonusKind = 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability' | 'chest' | 'badday' | 'block'
 
 export interface BonusRecord {
   id: string
@@ -88,6 +89,8 @@ export function extraDollarsByDay(bonuses: BonusRecord[], perfectDays: string[],
     if (b.kind === 'gate') add(b.day, EXTRA_PAY.gate)
     if (b.kind === 'hidden') add(b.day, EXTRA_PAY.hidden)
     if (b.kind === 'job' && legionOn) add(b.day, EXTRA_PAY.job[b.value] ?? 0)
+    // The weekly chest pays by its points (src/engine/motivation.ts).
+    if (b.kind === 'chest') add(b.day, (Number(b.value) || 0) * CHEST_PAY_PER_POINT)
   }
   for (const d of perfectDays) add(d, EXTRA_PAY.perfect)
   return out

@@ -85,10 +85,10 @@ export const CARDS = BUILT_IN
 export const cardById = (id: string) => allCards().find(c => c.id === id)
 
 /** What triggered a roll. Big moments drop better loot. */
-export type DropSource = 'boss' | 'main' | 'strength' | 'quest' | 'focus' | 'surprise' | 'goals' | 'perfect' | 'pack' | 'golden' | 'gate' | 'roll'
+export type DropSource = 'boss' | 'main' | 'strength' | 'quest' | 'focus' | 'surprise' | 'goals' | 'perfect' | 'pack' | 'golden' | 'gate' | 'roll' | 'chest'
 
 /** Chance a source drops anything at all ("generous" setting). */
-export const DROP_CHANCE: Record<DropSource, number> = { boss: 1, main: 1, strength: 1, quest: 0.25, focus: 0.25, surprise: 0.5, goals: 0.5, perfect: 1, pack: 1, golden: 1, gate: 1, roll: 1 }
+export const DROP_CHANCE: Record<DropSource, number> = { boss: 1, main: 1, strength: 1, quest: 0.25, focus: 0.25, surprise: 0.5, goals: 0.5, perfect: 1, pack: 1, golden: 1, gate: 1, roll: 1, chest: 1 }
 
 /** Rarity odds per source, as weights for common/rare/epic/legendary. */
 const RARITY_ODDS: Record<DropSource, [number, number, number, number]> = {
@@ -104,6 +104,7 @@ const RARITY_ODDS: Record<DropSource, [number, number, number, number]> = {
   golden: [0, 0, 75, 25],
   gate: [0, 55, 35, 10],
   roll: [0, 70, 25, 5],
+  chest: [0, 50, 35, 15],
 }
 
 /** A small, well-mixed hash so a roll is stable for the same source. */
@@ -194,7 +195,7 @@ export function starUpXp(drops: { cardId: string; createdAt: number; foil?: bool
 export const FUNNY_PER_PACK = 5
 /** Big moments always put two girl cards in the pack; anything else has this chance. */
 export const DOUBLE_GIRL_LUCK = 0.2
-const BIG_DROPS = new Set<DropSource>(['boss', 'main', 'strength', 'perfect', 'golden', 'gate', 'roll', 'pack'])
+const BIG_DROPS = new Set<DropSource>(['boss', 'main', 'strength', 'perfect', 'golden', 'gate', 'roll', 'pack', 'chest'])
 
 /** How many girl cards a pack holds: 1, or 2 for big quests and lucky rolls. */
 export function packGirls(source: DropSource, sourceId: string, seed: string, luck = DOUBLE_GIRL_LUCK): 1 | 2 {
