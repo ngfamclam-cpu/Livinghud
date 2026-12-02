@@ -125,7 +125,7 @@ function PetPanel({ summary, dailiesTotal, dailiesDone, onPets }: PanelProps) {
   }
 
   return (
-    <SystemWindow title="Companion" className={`companion-panel pet-${pet.def.id}`}>
+    <SystemWindow title={`Shadow Beast · ${c.name}`} className={`companion-panel beast-panel pet-${pet.def.id}`}>
       <div className="companion-stage">
         <div className="companion-speech" aria-live="polite">{line}</div>
         <button className="companion-touch" onClick={() => act('pet')} aria-label={`Pet ${c.name}`}>

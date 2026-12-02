@@ -54,3 +54,18 @@ describe('pet perks, abilities and evolution', () => {
     expect(petPrompt('ember-fox', 6)).toMatch(/ascended/)
   })
 })
+
+import { armyPackLuck, armyXpBoost, beastPower } from './progression'
+
+describe('shadow beasts', () => {
+  it('give the army their perks: full while leading, half otherwise; ghosts give nothing', () => {
+    const fox = { id: 'ember-fox', rarity: 'common', level: 5, evolved: false, active: true, dead: false }
+    const wolf = { id: 'storm-wolf', rarity: 'rare', level: 4, evolved: false, active: false, dead: false }
+    // fox 10% (leading) + wolf 10% x 0.5 = 15% on Strength quests
+    expect(armyXpBoost([fox, wolf], 'STR')).toBeCloseTo(1.15)
+    expect(armyXpBoost([fox, { ...wolf, dead: true }], 'STR')).toBeCloseTo(1.1)
+    expect(armyXpBoost([fox], 'INT')).toBe(1)
+    expect(armyPackLuck([{ id: 'griffin', rarity: 'epic', level: 2, evolved: false, active: false, dead: false }])).toBeCloseTo(0.045)
+    expect(beastPower({ id: 'phoenix', rarity: 'legendary', level: 5, evolved: true })).toBe(150)
+  })
+})

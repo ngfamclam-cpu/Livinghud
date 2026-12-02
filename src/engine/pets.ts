@@ -185,6 +185,8 @@ export interface PetEgg {
 }
 
 export interface PetsInput {
+  /** Beasts posted on guard: pet id -> quest and since when; each guarded clear gives that beast +1 XP. */
+  beastGuards?: Record<string, { questId: string; at: number }>
   /** Skill effects: multiplier on neglect damage, and quest clears to revive a fallen pet. */
   damageScale?: number
   reviveClears?: number
@@ -332,6 +334,12 @@ export function petsState(i: PetsInput): PetsState {
     xp.set(id, (xp.get(id) ?? 0) + PET_XP.clear)
   }
   for (const [id, n] of i.dateClears ?? []) xp.set(id, (xp.get(id) ?? 0) + n * COMPANION_DATE_XP)
+  // Beasts on guard grow from the quest they guard, even while another pet leads.
+  for (const [id, g] of Object.entries(i.beastGuards ?? {})) {
+    if (!owned.has(id)) continue
+    const n = i.completions.filter(c => c.questId === g.questId && c.createdAt >= g.at && c.createdAt > lost(id)).length
+    if (n) xp.set(id, (xp.get(id) ?? 0) + n * PET_XP.clear)
+  }
   const lastClear = new Map<string, number>()
   for (const c of i.completions) lastClear.set(c.day, Math.max(lastClear.get(c.day) ?? 0, c.createdAt))
   for (const d of i.perfectDays) {

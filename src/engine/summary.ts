@@ -5,7 +5,7 @@
 import { levelFromXp, type LevelInfo } from './leveling'
 import { BLOCK_XP, CHEST_XP_PER_POINT, CORE_MAX, blockCleared, blockDeadline, chestPoints, comebackDay, mondayOf, openableChest, weekendGate, type DailyBlock } from './motivation'
 import { DEFAULT_MIN_RATE, goodDay } from './incentives'
-import { activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
+import { beastPower, activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
 import { budgetAt, playerRank, round2, savingsStatus, settleEarnings, type EarningEvent, type SavingsStatus } from './economy'
 import { addDays, dayKey, daysBetween, monthOf, weekOf } from './time'
 import { dayExercises, planDay, playerPlan, progressionDue, raisePlan, routineDone, routineTargets, type RoutineTargets } from './workout'
@@ -164,6 +164,8 @@ export interface ExtrasState {
   companion: { pet: OwnedPet; mood: CompanionMood; name: string } | null
   /** Every pet: owned, hatching eggs, still to find. */
   pets: PetsState | null
+  /** Beasts on guard: pet id -> quest id. */
+  beastGuards: Record<string, string>
   /** Human companion portraits: "companionId:outfitId" -> photo id. */
   portraits: Record<string, string>
   /** The outfit each human companion is wearing. */
@@ -482,6 +484,7 @@ export function summarize(
   const missedYesterday = todayDailies.filter(q => dayKey(new Date(q.createdAt), player.settings.resetHour) <= addDays(today, -1) && !completions.some(c => c.questId === q.id && c.day === addDays(today, -1))).length
   const pets = player.features?.companion !== false
     ? petsState({
+        beastGuards: Object.fromEntries(Object.entries(player.legion?.guards ?? {}).filter(([k]) => k.startsWith('beast:')).map(([k, v]) => [k.slice(6), v])),
         damageScale: effects.petDamage,
         reviveClears: effects.reviveClears,
         completions,
@@ -536,12 +539,13 @@ export function summarize(
     job: legionOn ? (jobById(jobsTaken[jobsTaken.length - 1]?.value ?? '') ?? null) : null,
     nextJob: legionOn && nextJob ? { job: nextJob, checks: nextJob.trial.map(t => ({ label: t.label, done: t.done(jobInput) })), ready: nextJob.trial.every(t => t.done(jobInput)) } : null,
     legion: profiles,
-    legionPower: profiles.reduce((n, p) => n + p.power, 0),
+    legionPower: profiles.reduce((n, p) => n + p.power, 0) + (pets?.owned ?? []).filter(p => !p.def.human && p.condition !== 'dead').reduce((n, p) => n + beastPower({ id: p.def.id, rarity: p.def.rarity, level: p.level, evolved: p.evolved }), 0),
     legionTitle: legionTitle(legion.soldiers.length),
     legionNextIn: legion.nextIn,
     companion: pets ? { pet: pets.active, mood: companionState(incentives?.bestCombo ?? 0, todayDailies.filter(q => todayDone.has(q.id)).length, todayDailies.length, missedYesterday).mood, name: pets.active.name } : null,
     pets,
     outfits: player.companionOutfits ?? {},
+    beastGuards: Object.fromEntries(Object.entries(player.legion?.guards ?? {}).filter(([k]) => k.startsWith('beast:')).map(([k, v]) => [k.slice(6), v.questId])),
     portraits: Object.fromEntries(bonuses.filter(b => b.kind === 'portrait' && b.photoId).sort((a, b) => a.createdAt - b.createdAt).map(b => [b.value, b.photoId!])),
   }
 
