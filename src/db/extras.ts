@@ -56,7 +56,7 @@ export async function afterDailyCleared(completion: Completion): Promise<void> {
     if (rollsCoupon(seed, 'golden', `golden-${day}`)) await giveCoupon(seed, day, `golden-${day}`)
   }
   if (day !== summary.today) return
-  const gate = redGate(seed, day, player.settings.wakeTime, player.settings.bedTime, summary.progression.effects.gateMinutes)
+  const gate = summary.extras.gate && summary.extras.gate.day === day ? summary.extras.gate : redGate(seed, day, player.settings.wakeTime, player.settings.bedTime, summary.progression.effects.gateMinutes)
   if (!gate || (await db.bonuses.where('sourceId').equals(`gate-${day}`).filter(b => b.kind === 'gate').count())) return
   const dailyIds = new Set(quests.filter(q => q.kind === 'daily').map(q => q.id))
   if (gateCount(gate, completions, dailyIds) < GATE_NEEDED) return
@@ -78,7 +78,7 @@ export async function afterDailyUndone(done: Completion): Promise<void> {
   if (done.golden) back.push(`golden-${day}`)
   // No longer a perfect day: its roll (and what it gave) goes too.
   if (!summary.incentives?.perfectToday || day !== summary.today) back.push(`roll-${day}`, `perfect-${day}`)
-  const gate = redGate(surpriseSeed(player), day, player.settings.wakeTime, player.settings.bedTime, summary.progression.effects.gateMinutes)
+  const gate = summary.extras.gate && summary.extras.gate.day === day ? summary.extras.gate : redGate(surpriseSeed(player), day, player.settings.wakeTime, player.settings.bedTime, summary.progression.effects.gateMinutes)
   const dailyIds = new Set(quests.filter(q => q.kind === 'daily').map(q => q.id))
   if (gate && gateCount(gate, completions, dailyIds) < GATE_NEEDED) back.push(`gate-${day}`)
   await takeBack(back)

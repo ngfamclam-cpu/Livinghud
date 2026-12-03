@@ -209,7 +209,7 @@ export function BudgetHelper({ player }: { player: Player }) {
 
 /** Buy a break: today or tomorrow becomes a Recovery Day (once a week). */
 function DayOffPass({ purchases, summary, onMessage }: { purchases: Purchase[]; summary: Summary; onMessage: (m: string) => void }) {
-  const price = dayOffPrice(summary.wallet.budget)
+  const price = summary.progression.effects.pact && !purchases.some(p => p.special === 'dayOff' && p.day.slice(0, 7) === summary.today.slice(0, 7)) ? 0 : dayOffPrice(summary.wallet.budget)
   const tomorrow = addDays(summary.today, 1)
   const isRest = (d: string) => summary.recoveryDays.has(d)
   const whyToday = dayOffCheck(purchases, summary.today, summary.today, isRest)

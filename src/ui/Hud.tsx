@@ -1,4 +1,4 @@
-import { HunterCard } from './Skills'
+import { ActiveSkills, HunterCard } from './Skills'
 import { DailyMotivation } from './DailyMotivation'
 import { dailyGroups } from './dailyGroups'
 import { Fragment, useState, type ReactNode } from 'react'
@@ -205,7 +205,7 @@ export function Hud({ player, quests, summary, onStartWorkout, onFocus, onJourna
     collection:
       featureOn(player, 'cards') && <CollectionPanel loot={loot} onOpen={onCollection} />,
     companion: summary.extras.companion && <CompanionPanel summary={summary} dailiesTotal={dailies.length} dailiesDone={doneCount} onPets={onRewards} seed={`${player.id}:${player.createdAt}`} questTemplates={new Set(quests.map(q => q.templateId ?? ''))} />,
-    hunter: <HunterCard summary={summary} onOpen={onSkills} />,
+    hunter: <><HunterCard summary={summary} onOpen={onSkills} /><ActiveSkills summary={summary} /></>,
     rewards: (featureOn(player, 'extras') || featureOn(player, 'legion')) && onRewards && <RewardsPanel summary={summary} onOpen={onRewards} onCards={featureOn(player, 'cards') ? onCollection : undefined} />,
   }
   const shown = layout.order.filter(id => layout.place[id] !== 'hidden' && panels[id])

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { AVATAR_LEVELS, HUNTER_RANKS, SKILLS, SKILL_BRANCHES, canLearn, type Player, type Summary } from '../engine'
-import { claimRestRune, learnSkill, resetSkills } from '../db/actions'
+import { AVATAR_LEVELS, HUNTER_RANKS, SKILLS, SKILL_BRANCHES, branchSkills, canLearn, type Player, type Summary } from '../engine'
+import { castSkill, claimRestRune, learnSkill, resetSkills } from '../db/actions'
 import { avatarLook, avatarLookKey, avatarPhoto, makeLook, useAutoLooks } from '../db/looks'
 import { Photo } from './lifelog/Photo'
 import { SystemWindow } from './SystemWindow'
@@ -11,31 +11,38 @@ export function SkillsScreen({ player, summary, onClose }: { player: Player; sum
   const level = summary.level.level
   const [message, setMessage] = useState('')
   const learn = async (id: string) => setMessage((await learnSkill(id)) ?? '')
+  const cast = async (id: string) => setMessage((await castSkill(id)) ?? '')
   const rune = async () => setMessage((await claimRestRune()) ?? 'Lazy-day coupon added to your pouch.')
   const runeClaimed = summary.extras.coupons.some(c => c.record.sourceId === `rune-${summary.today.slice(0, 7)}`)
 
   return (
     <main className="hud skills-screen">
       <HunterCard summary={summary} big />
+      <ActiveSkills summary={summary} onCast={cast} />
 
       <SystemWindow title={`Skill tree · ${p.pointsLeft} point${p.pointsLeft === 1 ? '' : 's'} to spend`}>
-        <p className="muted">You earn a skill point every level. Each branch unlocks in order; higher tiers need a higher level. You can reset and choose again any time.</p>
+        <p className="muted">You earn a skill point every level. Each branch unlocks in order; higher tiers need a higher level. ⚡ Active skills are buttons you press, then they recharge. 👑 Ultimates crown each branch at level 40. You can reset and choose again any time.</p>
         <div className="skill-tree">
           {SKILL_BRANCHES.map(b => (
             <div key={b.id} className={`skill-branch b-${b.id}`}>
               <h3>{b.name}</h3>
               <p className="muted small-print">{b.text}</p>
-              {SKILLS.filter(s => s.branch === b.id).map(s => {
+              {branchSkills(b.id).map(s => {
                 const have = p.skills.has(s.id)
                 const check = canLearn(s.id, player.skills, level)
+                const readyOn = p.cooldowns[s.id]
                 return (
-                  <div key={s.id} className={`skill-node ${have ? 'learned' : check.ok ? 'ready' : 'locked'}`}>
+                  <div key={s.id} className={`skill-node ${have ? 'learned' : check.ok ? 'ready' : 'locked'} ${s.active ? 'is-active' : ''} ${s.ultimate ? 'is-ultimate' : ''} ${Number.isInteger(s.tier) ? '' : 'side'}`}>
                     <div className="skill-head">
-                      <b>{s.name}</b>
-                      <small>{s.cost} pt{s.cost === 1 ? '' : 's'} · Lv {s.minLevel}</small>
+                      <b>{s.icon ? `${s.icon} ` : ''}{s.name}</b>
+                      <small>{s.ultimate ? 'ULTIMATE · ' : s.active ? 'ACTIVE · ' : ''}{s.cost} pt{s.cost === 1 ? '' : 's'} · Lv {s.minLevel}</small>
                     </div>
                     <p className="small-print">{s.text}</p>
-                    {have ? <span className="cleared">Learned</span> : check.ok ? <button className="small" onClick={() => void learn(s.id)}>Learn</button> : <span className="lock-reason">{check.reason}</span>}
+                    {have
+                      ? s.active
+                        ? readyOn ? <span className="lock-reason">Recharging · ready {readyOn}</span> : <button className="small cast" onClick={() => void cast(s.id)}>Use</button>
+                        : <span className="cleared">Learned</span>
+                      : check.ok ? <button className="small" onClick={() => void learn(s.id)}>Learn</button> : <span className="lock-reason">{check.reason}</span>}
                   </div>
                 )
               })}
@@ -90,6 +97,33 @@ export function HunterCard({ summary, big = false, onOpen }: { summary: Summary;
           )}
         </div>
       </div>
+    </SystemWindow>
+  )
+}
+
+/** Your learned active skills as quick buttons, with recharge times. */
+export function ActiveSkills({ summary, onCast }: { summary: Summary; onCast?: (id: string) => void }) {
+  const p = summary.progression
+  const [msg, setMsg] = useState('')
+  const actives = SKILLS.filter(s => s.active && p.skills.has(s.id))
+  if (!actives.length) return null
+  const cast = onCast ?? (async (id: string) => setMsg((await castSkill(id)) ?? ''))
+  return (
+    <SystemWindow title="⚡ Skills" className="active-skills">
+      <div className="active-skill-row">
+        {actives.map(s => {
+          const readyOn = p.cooldowns[s.id]
+          return (
+            <button key={s.id} className={`skill-cast ${readyOn ? 'cooling' : 'ready'} ${s.ultimate ? 'ult' : ''}`} disabled={!!readyOn} onClick={() => void cast(s.id)} title={s.text}>
+              <span className="skill-cast-icon" aria-hidden="true">{s.icon}</span>
+              <b>{s.name}</b>
+              <small>{readyOn ? `ready ${readyOn.slice(5)}` : 'READY'}</small>
+            </button>
+          )
+        })}
+      </div>
+      {p.overdriveLeft > 0 && <p className="system-line small-print">⚡ Overdrive: next {p.overdriveLeft} quest{p.overdriveLeft === 1 ? '' : 's'} pay double XP.</p>}
+      {msg && <p className="muted small-print">{msg}</p>}
     </SystemWindow>
   )
 }

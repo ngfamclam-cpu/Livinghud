@@ -24,6 +24,8 @@ import {
   dailyWeight,
   GOALS_PER_DAY,
   rollRarity,
+  MIDAS_EVERY,
+  skillById as findSkill,
   COMEBACK_MULT,
   CORE_MAX,
   CHEST_PACK_POINTS,
@@ -336,7 +338,12 @@ export async function completeQuest(
   const goldenMult = prog.goldenMult ?? GOLDEN_XP_MULT
   // Comeback (src/engine/motivation.ts): the day after a miss, dailies pay double XP.
   const comeback = quest.kind === 'daily' && summary.motivation.comeback ? COMEBACK_MULT : 1
-  const reward = { ...base, xp: Math.round(base.xp * bonus * comboBoost * prog.xp * petBoost * comeback * (golden ? goldenMult : 1)) }
+  // Overdrive (active skill): the next 3 quests today pay double XP.
+  const overdrive = day === summary.today && summary.progression.overdriveLeft > 0 ? 2 : 1
+  // Midas Touch (ultimate): every 10th quest cleared pays double money.
+  const midas = prog.midas && (before.completions.length + 1) % MIDAS_EVERY === 0
+  const reward = { ...base, dollars: midas ? base.dollars * 2 : base.dollars, xp: Math.round(base.xp * bonus * comboBoost * prog.xp * petBoost * comeback * overdrive * (golden ? goldenMult : 1)) }
+  if (midas) emit({ type: 'extra', title: 'Midas Touch', text: `Your ${before.completions.length + 1}th quest pays double: +$${(base.dollars * 2).toFixed(2)}.` })
   const completion: Completion = {
     id: newId(),
     userId: LOCAL_USER,
@@ -659,7 +666,9 @@ export async function buyDayOff(forDay: string): Promise<string | null> {
   const { summary, player, purchases } = await snapshot()
   const why = dayOffCheck(purchases, forDay, summary.today, d => summary.recoveryDays.has(d))
   if (why) return why
-  const price = dayOffPrice(player.settings.monthlyBudget)
+  // Monarch's Pact (ultimate): the first Day Off pass each month is free.
+  const freeThisMonth = summary.progression.effects.pact && !purchases.some(p => p.special === 'dayOff' && p.day.slice(0, 7) === summary.today.slice(0, 7))
+  const price = freeThisMonth ? 0 : dayOffPrice(player.settings.monthlyBudget)
   const check = checkPurchase({ price, statGate: null }, {
     level: summary.level.level,
     stats: summary.stats,
@@ -1709,4 +1718,43 @@ export async function applyDeclutter(): Promise<void> {
     dismissedNotices: [...(player.dismissedNotices ?? []), DECLUTTER],
     updatedAt: Date.now(),
   })
+}
+
+/** Presses an active skill from the skill tree. Returns why not, or null. */
+export async function castSkill(id: string): Promise<string | null> {
+  const { summary, quests } = await snapshot()
+  const skill = findSkill(id)
+  if (!skill?.active) return 'Not an active skill'
+  if (!summary.progression.skills.has(id)) return 'Learn it first'
+  const readyOn = summary.progression.cooldowns[id]
+  if (readyOn) return `Ready again on ${readyOn}`
+  const today = summary.today
+  if (id === 'reroll') {
+    const golden = summary.extras.golden
+    if (golden && summary.todayDone.has(golden)) return 'Today’s Golden Quest is already cleared'
+  }
+  if (id === 'summon-gate' && summary.extras.gate) return summary.extras.gate.cleared ? 'You already closed a gate today' : 'A Red Gate already opens today'
+  await db.bonuses.add({ id: newId(), userId: LOCAL_USER, kind: 'skilluse', day: today, sourceId: `skill-${id}-${today}`, value: id, createdAt: Date.now() })
+  const after = (await snapshot()).summary
+  if (id === 'overdrive') emit({ type: 'extra', title: '⚡ Overdrive', text: 'Your next 3 quests today pay double XP. Go!' })
+  if (id === 'reroll') {
+    const q = quests.find(x => x.id === after.extras.golden)
+    emit({ type: 'extra', title: '🎲 Fate Reroll', text: q ? `The Golden Quest moved to: ${q.title}.` : 'The Golden Quest moved.' })
+  }
+  if (id === 'treasure-hunt') {
+    emit({ type: 'extra', title: '🗝 Treasure Hunt', text: 'You found a hidden card pack…' })
+    await dropLoot('pack', `hunt-${today}`, { girls: 1, minRarity: 'rare' })
+  }
+  if (id === 'shadow-step') {
+    await db.bonuses.add({ id: newId(), userId: LOCAL_USER, kind: 'wildcard', day: today, sourceId: `step-${today}`, value: '', createdAt: Date.now() })
+    emit({ type: 'extra', title: '👣 Shadow Step', text: 'A Wildcard is in your pouch: use it to save a missed daily’s streak.' })
+  }
+  if (id === 'summon-gate') emit({ type: 'extra', title: '🌀 Red Gate summoned', text: `It's open now for ${after.progression.effects.gateMinutes / 60} hours. Clear 3 dailies inside it for loot.` })
+  if (id === 'arise') {
+    const open = quests.filter(q => q.kind === 'daily' && q.active && !summary.todayDone.has(q.id) && q.templateId !== 'int-photo')
+    emit({ type: 'extra', title: '👑 ARISE', text: open.length ? `Your shadows rise and clear ${open.length} dail${open.length === 1 ? 'y' : 'ies'} for you.` : 'Nothing left to clear today. Your shadows bow.' })
+    for (const q of open) await completeQuest(q, 'min')
+  }
+  await announceProgress(summary)
+  return null
 }
