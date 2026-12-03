@@ -69,3 +69,19 @@ describe('shadow beasts', () => {
     expect(beastPower({ id: 'phoenix', rarity: 'legendary', level: 5, evolved: true })).toBe(150)
   })
 })
+
+import { SKILLS as ALL_SKILLS, skillReadyOn } from './progression'
+
+describe('active skills and ultimates', () => {
+  it('recharge after their cooldown and keep old builds valid', () => {
+    expect(skillReadyOn('overdrive', [], '2026-12-03')).toBeNull()
+    expect(skillReadyOn('overdrive', [{ skillId: 'overdrive', day: '2026-12-01' }], '2026-12-03')).toBe('2026-12-04')
+    expect(skillReadyOn('overdrive', [{ skillId: 'overdrive', day: '2026-12-01' }], '2026-12-04')).toBeNull()
+    expect(skillReadyOn('arise', [{ skillId: 'arise', day: '2026-12-01' }], '2026-12-15')).toBe('2026-12-31')
+    // A build from before actives existed is still fully valid.
+    expect([...activeSkills(['might-1', 'might-2', 'might-3'], 20)]).toEqual(['might-1', 'might-2', 'might-3'])
+    expect(canLearn('arise', ['might-1', 'might-2', 'might-3', 'might-4'], 39)).toEqual({ ok: false, reason: 'Level 40' })
+    expect(ALL_SKILLS.filter(s => s.ultimate)).toHaveLength(3)
+    expect(skillEffects(new Set(['midas', 'pact']))).toMatchObject({ midas: true, pact: true })
+  })
+})

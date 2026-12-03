@@ -31,7 +31,7 @@ const startOfDay = (day: string) => {
 }
 
 /** Saved moments: rolls, Red Gate clears, coupons (earned and used), wildcards (earned and used), job changes. */
-export type BonusKind = 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability' | 'chest' | 'badday' | 'block'
+export type BonusKind = 'skilluse' | 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability' | 'chest' | 'badday' | 'block'
 
 export interface BonusRecord {
   id: string
@@ -129,6 +129,16 @@ export function redGate(seed: string, day: string, wakeTime: string, bedTime: st
   const at = from + Math.floor(unit(`${seed}:gate-time:${day}`) * (to - from))
   const opensAt = startOfDay(day) + at * 60_000
   return { day, opensAt, closesAt: opensAt + minutes * 60_000 }
+}
+
+/** A Red Gate opened on purpose with the Summon Gate skill: open from that moment. */
+export function summonedGate(day: string, at: number, minutes = GATE_MINUTES): RedGate {
+  return { day, opensAt: at, closesAt: at + minutes * 60_000 }
+}
+
+/** Today's gate: a summoned one wins over the natural one. */
+export function gateToday(seed: string, day: string, wakeTime: string, bedTime: string, minutes: number, summonedAt: number | null): RedGate | null {
+  return summonedAt !== null ? summonedGate(day, summonedAt, minutes) : redGate(seed, day, wakeTime, bedTime, minutes)
 }
 
 /** Dailies cleared while the gate was open. */

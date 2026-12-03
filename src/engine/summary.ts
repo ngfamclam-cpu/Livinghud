@@ -5,7 +5,7 @@
 import { levelFromXp, type LevelInfo } from './leveling'
 import { BLOCK_XP, CHEST_XP_PER_POINT, CORE_MAX, blockCleared, blockDeadline, chestPoints, comebackDay, mondayOf, openableChest, weekendGate, type DailyBlock } from './motivation'
 import { DEFAULT_MIN_RATE, goodDay } from './incentives'
-import { beastPower, activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
+import { OVERDRIVE_QUESTS, SKILLS, skillReadyOn, beastPower, activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
 import { budgetAt, playerRank, round2, savingsStatus, settleEarnings, type EarningEvent, type SavingsStatus } from './economy'
 import { addDays, dayKey, daysBetween, monthOf, weekOf } from './time'
 import { dayExercises, planDay, playerPlan, progressionDue, raisePlan, routineDone, routineTargets, type RoutineTargets } from './workout'
@@ -20,7 +20,7 @@ import { financeXp } from './finance'
 import { petsState, type NeglectDay, type OwnedPet, type PetsState } from './pets'
 import { incentiveState, perfectDays, type IncentiveState, type PenaltyClear } from './incentives'
 import {
-  GATE_NEEDED, GATE_XP, HIDDEN_XP, extraDollarsByDay, JOBS, PLATES, couponById, companionState, earnedHidden, gateCount, goldenQuestId, jobById, luckyRoll, redGate, rollReward, shadowLegion, soldierProfiles, legionTitle, wildcardOffers,
+  GATE_NEEDED, GATE_XP, gateToday, HIDDEN_XP, extraDollarsByDay, JOBS, PLATES, couponById, companionState, earnedHidden, gateCount, goldenQuestId, jobById, luckyRoll, rollReward, shadowLegion, soldierProfiles, legionTitle, wildcardOffers,
   type BonusRecord, type CompanionMood, type SoldierProfile, type Coupon, type Hidden, type Job, type RedGate, type Soldier, type WildcardOffer,
 } from './extras'
 import type { Transaction, LootDrop, Memory, Place, Boss, Completion, Contact, DayKind, FocusRun, JournalEntry, Person, Plan, PlanFund, SurpriseClear, ExerciseSet, Player, Purchase, Quest, RewardRank, RoutineExercise, SavingsEntry, StatKey, TrainingPlan } from './types'
@@ -131,6 +131,10 @@ export interface Summary {
     avatarStage: number
     /** Today's pet ability already used. */
     abilityUsedToday: boolean
+    /** Learned active skills: the day each is ready again (null = ready now). */
+    cooldowns: Record<string, string | null>
+    /** Overdrive: quests left today at double XP. */
+    overdriveLeft: number
   }
   /** Distinct places, cities and countries in the Life log. */
   travel: { places: number; cities: number; countries: number }
@@ -466,7 +470,13 @@ export function summarize(
   const todayDailies = dailies.filter(q => dayKey(new Date(q.createdAt), player.settings.resetHour) <= today)
   const skills = activeSkills(player.skills, level.level)
   const effects = skillEffects(skills)
-  const gate = extrasOn ? redGate(seed, today, player.settings.wakeTime, player.settings.bedTime, effects.gateMinutes) : null
+  const skillUses = bonuses.filter(b => b.kind === 'skilluse').map(b => ({ skillId: b.value, day: b.day, at: b.createdAt }))
+  const usedToday = (id: string) => skillUses.filter(u => u.skillId === id && u.day === today)
+  const summonedAt = usedToday('summon-gate')[0]?.at ?? null
+  const gate = extrasOn ? gateToday(seed, today, player.settings.wakeTime, player.settings.bedTime, effects.gateMinutes, summonedAt) : null
+  const overdriveAt = usedToday('overdrive')[0]?.at ?? null
+  const overdriveLeft = overdriveAt === null ? 0 : Math.max(0, OVERDRIVE_QUESTS - completions.filter(c => c.day === today && c.createdAt > overdriveAt).length)
+  const rerolls = usedToday('reroll').length
   const rollFor = (day: string) => (perfectList.includes(day) && !rolls.some(r => r.day === day) ? day : null)
   const rollDay = extrasOn ? (rollFor(today) ?? rollFor(addDays(today, -1))) : null
   const usedCoupons = new Set(bonuses.filter(b => b.kind === 'coupon-use').map(b => b.value))
@@ -521,7 +531,7 @@ export function summarize(
   const profiles = soldierProfiles(seed, legion.soldiers, player.legion, completions)
   const extras: ExtrasState = {
     on: extrasOn,
-    golden: extrasOn ? goldenQuestId(seed, today, todayDailies) : null,
+    golden: extrasOn ? goldenQuestId(rerolls ? `${seed}:reroll${rerolls}` : seed, today, todayDailies) : null,
     gate: gate && { ...gate, count: gateCount(gate, completions, allDailyIds), needed: GATE_NEEDED, cleared: gateClears.some(g => g.day === today) },
     rollDay,
     roll: rollDay ? Math.min(20, luckyRoll(seed, rollDay) + effects.rollBonus) : null,
@@ -539,7 +549,7 @@ export function summarize(
     job: legionOn ? (jobById(jobsTaken[jobsTaken.length - 1]?.value ?? '') ?? null) : null,
     nextJob: legionOn && nextJob ? { job: nextJob, checks: nextJob.trial.map(t => ({ label: t.label, done: t.done(jobInput) })), ready: nextJob.trial.every(t => t.done(jobInput)) } : null,
     legion: profiles,
-    legionPower: profiles.reduce((n, p) => n + p.power, 0) + (pets?.owned ?? []).filter(p => !p.def.human && p.condition !== 'dead').reduce((n, p) => n + beastPower({ id: p.def.id, rarity: p.def.rarity, level: p.level, evolved: p.evolved }), 0),
+    legionPower: (effects.pact ? 2 : 1) * (profiles.reduce((n, p) => n + p.power, 0) + (pets?.owned ?? []).filter(p => !p.def.human && p.condition !== 'dead').reduce((n, p) => n + beastPower({ id: p.def.id, rarity: p.def.rarity, level: p.level, evolved: p.evolved }), 0)),
     legionTitle: legionTitle(legion.soldiers.length),
     legionNextIn: legion.nextIn,
     companion: pets ? { pet: pets.active, mood: companionState(incentives?.bestCombo ?? 0, todayDailies.filter(q => todayDone.has(q.id)).length, todayDailies.length, missedYesterday).mood, name: pets.active.name } : null,
@@ -583,6 +593,8 @@ export function summarize(
       hunter: hunterRank(level.level),
       avatarStage: avatarStage(level.level),
       abilityUsedToday: bonuses.some(b => b.kind === 'ability' && b.day === today),
+      cooldowns: Object.fromEntries(SKILLS.filter(s => s.active && skills.has(s.id)).map(s => [s.id, skillReadyOn(s.id, skillUses, today)])),
+      overdriveLeft,
     },
     today,
     week,

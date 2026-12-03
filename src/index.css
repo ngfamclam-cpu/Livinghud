@@ -1330,3 +1330,20 @@ span.routine-done.ok { color: var(--good); }
 .beast-art, .beast-panel .companion-touch { filter: saturate(0.75) contrast(1.1) drop-shadow(0 0 8px rgba(150, 90, 255, 0.75)); }
 .beast-panel { background: linear-gradient(180deg, rgba(40, 12, 70, 0.35), transparent 60%); }
 .beast-slot .slot-name { color: #e8e3ff; } .beast-slot .slot-level { color: #b8a6ff; }
+
+/* ---- Skill tree v2: actives and ultimates ---- */
+.skill-node.side { margin-left: 14px; border-style: dashed; }
+.skill-node.is-active { border-color: rgba(122, 243, 255, 0.45); }
+.skill-node.is-active.learned { background: color-mix(in srgb, #7af3ff 8%, transparent); }
+.skill-node.is-ultimate { border: 2px solid var(--gold); background: linear-gradient(135deg, rgba(255, 207, 92, 0.12), rgba(150, 90, 255, 0.12)); box-shadow: 0 0 16px rgba(255, 207, 92, 0.35); }
+.skill-node.is-ultimate.locked { opacity: 0.75; }
+.skill-node.is-ultimate b { color: var(--gold); letter-spacing: 0.05em; }
+.skill-node .cast, .skill-cast.ready { animation: skill-pulse 1.8s ease-in-out infinite; }
+.active-skill-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.skill-cast { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; border: 1px solid rgba(122, 243, 255, 0.5); background: rgba(10, 30, 50, 0.6); }
+.skill-cast.ult { border-color: var(--gold); }
+.skill-cast.cooling { opacity: 0.5; animation: none; }
+.skill-cast-icon { font-size: 1.5rem; }
+.skill-cast small { font-size: 0.65rem; letter-spacing: 0.08em; }
+@keyframes skill-pulse { 50% { box-shadow: 0 0 14px rgba(122, 243, 255, 0.6); } }
+@media (prefers-reduced-motion: reduce) { .skill-node .cast, .skill-cast.ready { animation: none; } }

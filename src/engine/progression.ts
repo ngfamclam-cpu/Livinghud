@@ -12,13 +12,18 @@ export type SkillBranch = 'might' | 'fortune' | 'shadow'
 export interface Skill {
   id: string
   branch: SkillBranch
-  tier: 1 | 2 | 3 | 4
+  tier: number
   name: string
   text: string
   cost: number
   minLevel: number
   /** The skill before it in its branch. */
   needs: string | null
+  icon?: string
+  /** A skill you press, then wait for (owner, Dec 2026: "active skills"). */
+  active?: { cooldownDays: number }
+  /** The branch's capstone (owner, Dec 2026: "ultimate skills"). */
+  ultimate?: boolean
 }
 
 export const SKILL_BRANCHES: { id: SkillBranch; name: string; text: string }[] = [
@@ -40,7 +45,41 @@ export const SKILLS: Skill[] = [
   { id: 'shadow-2', branch: 'shadow', tier: 2, name: 'Rest Rune', text: 'Claim a free Lazy-day coupon every month.', cost: 1, minLevel: 8, needs: 'shadow-1' },
   { id: 'shadow-3', branch: 'shadow', tier: 3, name: 'Gatekeeper', text: 'Red Gates stay open 3 hours instead of 2.', cost: 2, minLevel: 15, needs: 'shadow-2' },
   { id: 'shadow-4', branch: 'shadow', tier: 4, name: 'Undying Bond', text: 'A fallen pet comes back after 5 quest clears instead of 10.', cost: 3, minLevel: 30, needs: 'shadow-3' },
+  // Active skills (side nodes, so skills learned before them stay valid).
+  { id: 'overdrive', branch: 'might', tier: 2.5, icon: '⚡', name: 'Overdrive', text: 'Press it: your next 3 quests today pay double XP. Every 3 days.', cost: 1, minLevel: 12, needs: 'might-2', active: { cooldownDays: 3 } },
+  { id: 'reroll', branch: 'fortune', tier: 2.5, icon: '🎲', name: 'Fate Reroll', text: 'Press it: today’s Golden Quest moves to a different daily. Once a day.', cost: 1, minLevel: 12, needs: 'fortune-2', active: { cooldownDays: 1 } },
+  { id: 'treasure-hunt', branch: 'fortune', tier: 3.5, icon: '🗝', name: 'Treasure Hunt', text: 'Press it: open a bonus card pack right now. Once a week.', cost: 2, minLevel: 20, needs: 'fortune-3', active: { cooldownDays: 7 } },
+  { id: 'shadow-step', branch: 'shadow', tier: 2.5, icon: '👣', name: 'Shadow Step', text: 'Press it: get a Wildcard to save a missed daily’s streak. Once a week.', cost: 1, minLevel: 12, needs: 'shadow-2', active: { cooldownDays: 7 } },
+  { id: 'summon-gate', branch: 'shadow', tier: 3.5, icon: '🌀', name: 'Summon Gate', text: 'Press it: tear open a Red Gate right now (3 dailies inside it for loot). Once a week.', cost: 2, minLevel: 20, needs: 'shadow-3', active: { cooldownDays: 7 } },
+  // Ultimates.
+  { id: 'arise', branch: 'might', tier: 5, icon: '👑', name: 'ARISE', text: 'Ultimate, press it: every daily still open today is cleared at its minimum. Once a month.', cost: 4, minLevel: 40, needs: 'might-4', active: { cooldownDays: 30 }, ultimate: true },
+  { id: 'midas', branch: 'fortune', tier: 5, icon: '👑', name: 'Midas Touch', text: 'Ultimate: every 10th quest you clear pays double money.', cost: 4, minLevel: 40, needs: 'fortune-4', ultimate: true },
+  { id: 'pact', branch: 'shadow', tier: 5, icon: '👑', name: 'Monarch’s Pact', text: 'Ultimate: your first Day Off pass each month is free, and your Legion’s power doubles.', cost: 4, minLevel: 40, needs: 'shadow-4', ultimate: true },
 ]
+
+/** Skills in a branch, in tree order. */
+export const branchSkills = (b: SkillBranch) => SKILLS.filter(s => s.branch === b).sort((x, y) => x.tier - y.tier)
+
+export const OVERDRIVE_QUESTS = 3
+export const MIDAS_EVERY = 10
+
+export interface SkillUse {
+  skillId: string
+  day: string
+}
+
+/** When an active skill is ready again: null = ready now. */
+export function skillReadyOn(id: string, uses: SkillUse[], today: string): string | null {
+  const s = skillById(id)
+  if (!s?.active) return null
+  const last = uses.filter(u => u.skillId === id).map(u => u.day).sort().pop()
+  if (!last) return null
+  const [y, m, d] = last.split('-').map(Number)
+  const next = new Date(y, m - 1, d + s.active.cooldownDays)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const nextDay = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`
+  return nextDay > today ? nextDay : null
+}
 
 export const skillById = (id: string) => SKILLS.find(s => s.id === id)
 
@@ -91,6 +130,8 @@ export interface SkillEffects {
   restRune: boolean
   gateMinutes: number
   reviveClears: number
+  midas: boolean
+  pact: boolean
 }
 
 export function skillEffects(active: Set<string>): SkillEffects {
@@ -104,6 +145,8 @@ export function skillEffects(active: Set<string>): SkillEffects {
     restRune: has('shadow-2'),
     gateMinutes: has('shadow-3') ? 180 : 120,
     reviveClears: has('shadow-4') ? 5 : 10,
+    midas: has('midas'),
+    pact: has('pact'),
   }
 }
 
