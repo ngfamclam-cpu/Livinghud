@@ -26,6 +26,7 @@ import { Briefing } from './ui/Briefing'
 import { briefingSeen } from './ui/briefingSeen'
 import { customCard, dayKey, featureOn, setCustomCards, shopLock } from './engine'
 import { pushNudges, pushPenaltyStatus, type DailyLockState } from './db/triggers'
+import { pushReminderStatus } from './db/reminders'
 import { Desktop } from './ui/desktop/Desktop'
 import { CustomizeHud, MoreMenu, type MoreItem } from './ui/More'
 import { RewardsScreen } from './ui/extras/Extras'
@@ -145,6 +146,7 @@ export default function App() {
         }}
       />
       <NudgeSync items={nudgeItems(quests, data.completions, summary)} />
+      <ReminderSync clearedDay={summary.todayDone.size > 0 || summary.recoveryToday ? summary.today : 'none'} streak={summary.login.streak} />
     </>
   )
   const briefing = showBriefing && (
@@ -286,6 +288,13 @@ function nudgeItems(quests: Quest[], completions: Completion[], summary: Summary
       return usual === null ? [] : [{ title: q.title, at: new Date(y, m - 1, d, 0, usual + 15).getTime() }]
     })
     .sort((a, b) => a.at - b.at)
+}
+
+function ReminderSync({ clearedDay, streak }: { clearedDay: string; streak: number }) {
+  useEffect(() => {
+    void pushReminderStatus(clearedDay, streak)
+  }, [clearedDay, streak])
+  return null
 }
 
 function NudgeSync({ items }: { items: { title: string; at: number }[] }) {

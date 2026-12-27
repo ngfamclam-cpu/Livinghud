@@ -12,6 +12,7 @@ import { FEATURES, featureOn } from '../engine'
 import { setFeature } from '../db/actions'
 import { APP_VERSION } from '../pwa'
 import { BudgetHelper } from './WeekendMenu'
+import { RemindersPanel } from './Reminders'
 
 export function Settings({ player, quests, summary, onClose }: { player: Player; quests: Quest[]; summary: Summary; onClose: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null)
@@ -53,6 +54,7 @@ export function Settings({ player, quests, summary, onClose }: { player: Player;
 
   return (
     <main className="hud">
+      <RemindersPanel player={player} summary={summary} />
       <BudgetHelper player={player} />
       <SystemWindow title="Settings">
         <label>
