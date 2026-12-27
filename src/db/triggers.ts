@@ -63,10 +63,17 @@ const STATUS_KEY = 'livinghud-penalty-status'
  * MacroDroid macro can block games until it's cleared. Only sends when the
  * state changes (one small write each time).
  */
-export async function pushPenaltyStatus(locked: boolean, task: string): Promise<void> {
+export interface DailyLockState {
+  on: boolean
+  clearedDay: string
+  offsetMin: number
+  resetHour: number
+}
+
+export async function pushPenaltyStatus(locked: boolean, task: string, daily?: DailyLockState): Promise<void> {
   const token = (await db.players.get(LOCAL_USER))?.settings.triggerToken
   if (!token) return
-  const value = `${locked ? 1 : 0}:${task}`
+  const value = `${locked ? 1 : 0}:${task}:${daily ? JSON.stringify(daily) : ''}`
   try {
     if (localStorage.getItem(STATUS_KEY) === value) return
   } catch {
@@ -75,7 +82,7 @@ export async function pushPenaltyStatus(locked: boolean, task: string): Promise<
   const res = await fetch(`${ENDPOINT}?t=${encodeURIComponent(token)}&setstatus=1`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ locked, task }),
+    body: JSON.stringify({ locked, task, ...(daily ? { daily } : {}) }),
   }).catch(() => null)
   if (!res?.ok) return
   try {

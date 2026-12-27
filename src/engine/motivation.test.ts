@@ -66,3 +66,19 @@ describe('runs, nudges and cheers', () => {
     expect(cheerLine('Pip', 5, 5, 600)).toBeNull()
   })
 })
+
+import { loginReward, loginStreak, nextLoginMilestone } from './motivation'
+
+describe('daily login chest', () => {
+  it('counts the streak and grows the chest, with milestones', () => {
+    const days = new Set(['2026-12-25', '2026-12-26', '2026-12-27'])
+    expect(loginStreak(days, '2026-12-27')).toBe(3)
+    expect(loginStreak(days, '2026-12-28')).toBe(3)
+    expect(loginStreak(days, '2026-12-29')).toBe(0)
+    expect(loginReward(1)).toMatchObject({ xp: 10, pack: null, egg: false })
+    expect(loginReward(7)).toMatchObject({ xp: 40, pack: 'rare' })
+    expect(loginReward(14)).toMatchObject({ pack: 'epic', egg: true })
+    expect(loginReward(30)).toMatchObject({ xp: 160, pack: 'legendary' })
+    expect(nextLoginMilestone(3)).toEqual({ day: 7, what: 'a card pack' })
+  })
+})

@@ -137,3 +137,43 @@ export function cheerLine(name: string, left: number, total: number, minutesToBe
   if (left <= Math.ceil(total / 2)) return `Over halfway there. ${name} is cheering you on.`
   return null
 }
+
+// ---- Daily login chest (owner, Dec 2026: "i haven't touched this app in forever, help motivate or punish me") ----
+
+/** Days in a row you've opened the app, ending today (or yesterday if today isn't claimed yet). */
+export function loginStreak(days: Set<string>, today: string): number {
+  let d = days.has(today) ? today : addDays(today, -1)
+  let n = 0
+  while (days.has(d)) {
+    n++
+    d = addDays(d, -1)
+  }
+  return n
+}
+
+export interface LoginReward {
+  xp: number
+  /** A card pack of at least this rarity. */
+  pack: 'rare' | 'epic' | 'legendary' | null
+  egg: boolean
+  title: string
+}
+
+/** What day N of your login streak gives: more XP each day, a pack every 7th day, an egg on the 14th, a legendary pack on the 30th. */
+export function loginReward(streak: number): LoginReward {
+  const xp = Math.min(60, 10 + 5 * (streak - 1))
+  if (streak > 0 && streak % 30 === 0) return { xp: xp + 100, pack: 'legendary', egg: false, title: `Day ${streak}: Legendary chest` }
+  if (streak > 0 && streak % 14 === 0) return { xp, pack: 'epic', egg: true, title: `Day ${streak}: Egg chest` }
+  if (streak > 0 && streak % 7 === 0) return { xp, pack: 'rare', egg: false, title: `Day ${streak}: Card pack chest` }
+  return { xp, pack: null, egg: false, title: `Day ${streak} chest` }
+}
+
+/** The next milestone chest after this streak. */
+export function nextLoginMilestone(streak: number): { day: number; what: string } {
+  for (let d = streak + 1; d < streak + 31; d++) {
+    if (d % 30 === 0) return { day: d, what: 'a Legendary pack' }
+    if (d % 14 === 0) return { day: d, what: 'a pet egg and a pack' }
+    if (d % 7 === 0) return { day: d, what: 'a card pack' }
+  }
+  return { day: streak + 7, what: 'a card pack' }
+}

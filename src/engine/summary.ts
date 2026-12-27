@@ -3,7 +3,7 @@
 // nothing can drift, and syncing devices later only has to merge logs.
 
 import { levelFromXp, type LevelInfo } from './leveling'
-import { BLOCK_XP, CHEST_XP_PER_POINT, CORE_MAX, blockCleared, blockDeadline, chestPoints, comebackDay, mondayOf, openableChest, weekendGate, type DailyBlock } from './motivation'
+import { loginReward, loginStreak, nextLoginMilestone, type LoginReward, BLOCK_XP, CHEST_XP_PER_POINT, CORE_MAX, blockCleared, blockDeadline, chestPoints, comebackDay, mondayOf, openableChest, weekendGate, type DailyBlock } from './motivation'
 import { DEFAULT_MIN_RATE, goodDay } from './incentives'
 import { OVERDRIVE_QUESTS, SKILLS, skillReadyOn, beastPower, activeSkills, avatarStage, hunterRank, pointsLeft, skillEffects, type SkillEffects } from './progression'
 import { budgetAt, playerRank, round2, savingsStatus, settleEarnings, type EarningEvent, type SavingsStatus } from './economy'
@@ -80,6 +80,8 @@ export interface Summary {
   recoveryToday: boolean
   /** Every Recovery Day (big nights, lazy-day coupons, Day Off passes). */
   recoveryDays: Set<string>
+  /** Daily login chest: streak of days you opened the app, and whether today's is claimed. */
+  login: { streak: number; claimedToday: boolean; next: LoginReward; milestone: { day: number; what: string } }
   /** Daily motivation: Core 3, comeback, bad-day mode, runs, weekend gate, weekly chest. */
   motivation: {
     core: string[]
@@ -287,7 +289,8 @@ export function summarize(
       if (blockCleared(blockInput, 'evening', d)) blockXp += BLOCK_XP
     }
   }
-  const chestXp = bonuses.filter(b => b.kind === 'chest').reduce((sum, b) => sum + (Number(b.value) || 0) * CHEST_XP_PER_POINT, 0)
+  const loginXp = bonuses.filter(b => b.kind === 'login').reduce((sum, b) => sum + (Number(b.value) || 0), 0)
+  const chestXp = loginXp + bonuses.filter(b => b.kind === 'chest').reduce((sum, b) => sum + (Number(b.value) || 0) * CHEST_XP_PER_POINT, 0)
   const extrasXp = blockXp + chestXp + (extrasOn
     ? rolls.reduce((sum, r) => sum + rollReward(Number(r.value)).xp, 0) + gateClears.length * GATE_XP + hidden.length * HIDDEN_XP
     : 0) + bonuses.filter(b => b.kind === 'ability').reduce((sum, b) => sum + (Number(b.value.split(':')[1]) || 0), 0)
@@ -568,6 +571,13 @@ export function summarize(
   const exercises = dayExercises(plan, kind)
 
   return {
+    login: (() => {
+      const days = new Set(bonuses.filter(b => b.kind === 'login').map(b => b.day))
+      const claimed = days.has(today)
+      const streak = loginStreak(days, today)
+      const upcoming = claimed ? streak : streak + 1
+      return { streak, claimedToday: claimed, next: loginReward(upcoming), milestone: nextLoginMilestone(upcoming) }
+    })(),
     motivation: (() => {
       const opened = new Set(bonuses.filter(b => b.kind === 'chest').map(b => b.sourceId.replace(/^chest-/, '')))
       const openable = openableChest(today, opened)

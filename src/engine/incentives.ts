@@ -47,6 +47,8 @@ export interface IncentiveSettings {
   menu: string[]
   /** Lock the Shop while a Penalty Quest is open. */
   lockShop: boolean
+  /** Daily phone lock: games stay locked each day until you clear 1 daily (on unless switched off; needs the MacroDroid lock). */
+  dailyLock?: boolean
   /** "Earn your weekend": the weekend menu needs 5 good days out of the last 7 (on unless switched off). */
   earnWeekend?: boolean
   /** The day these rules started: nothing before it counts. */

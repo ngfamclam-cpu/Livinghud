@@ -1347,3 +1347,14 @@ span.routine-done.ok { color: var(--good); }
 .skill-cast small { font-size: 0.65rem; letter-spacing: 0.08em; }
 @keyframes skill-pulse { 50% { box-shadow: 0 0 14px rgba(122, 243, 255, 0.6); } }
 @media (prefers-reduced-motion: reduce) { .skill-node .cast, .skill-cast.ready { animation: none; } }
+
+/* ---- Daily login chest ---- */
+.login-chest { flex-direction: column; display: flex; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px 16px; }
+.login-chest-box { width: 140px; height: 140px; border-radius: 24px; font-size: 4.5rem; display: grid; place-items: center; background: radial-gradient(circle, rgba(122, 243, 255, 0.25), rgba(40, 20, 90, 0.8)); border: 2px solid var(--accent); box-shadow: 0 0 30px var(--glow); animation: pack-wobble 1.6s ease-in-out infinite; }
+.login-chest-box.big { border-color: var(--gold); box-shadow: 0 0 40px rgba(255, 207, 92, 0.7); }
+.login-chest-open { font-size: 1.4rem; font-weight: 700; margin: 0; }
+.login-track { display: flex; gap: 6px; }
+.login-track span { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-size: 0.8rem; border: 1px solid rgba(255,255,255,0.2); opacity: 0.6; }
+.login-track span.done { background: color-mix(in srgb, var(--good) 25%, transparent); border-color: var(--good); opacity: 1; }
+.login-track span.today { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .login-chest-box { animation: none; } }

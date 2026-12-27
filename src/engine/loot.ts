@@ -85,10 +85,10 @@ export const CARDS = BUILT_IN
 export const cardById = (id: string) => allCards().find(c => c.id === id)
 
 /** What triggered a roll. Big moments drop better loot. */
-export type DropSource = 'boss' | 'main' | 'strength' | 'quest' | 'focus' | 'surprise' | 'goals' | 'perfect' | 'pack' | 'golden' | 'gate' | 'roll' | 'chest'
+export type DropSource = 'boss' | 'main' | 'strength' | 'quest' | 'focus' | 'surprise' | 'goals' | 'perfect' | 'pack' | 'golden' | 'gate' | 'roll' | 'chest' | 'login'
 
 /** Chance a source drops anything at all ("generous" setting). */
-export const DROP_CHANCE: Record<DropSource, number> = { boss: 1, main: 1, strength: 1, quest: 0.25, focus: 0.25, surprise: 0.5, goals: 0.5, perfect: 1, pack: 1, golden: 1, gate: 1, roll: 1, chest: 1 }
+export const DROP_CHANCE: Record<DropSource, number> = { boss: 1, main: 1, strength: 1, quest: 0.25, focus: 0.25, surprise: 0.5, goals: 0.5, perfect: 1, pack: 1, golden: 1, gate: 1, roll: 1, chest: 1, login: 1 }
 
 /** Rarity odds per source, as weights for common/rare/epic/legendary. */
 const RARITY_ODDS: Record<DropSource, [number, number, number, number]> = {
@@ -105,6 +105,7 @@ const RARITY_ODDS: Record<DropSource, [number, number, number, number]> = {
   gate: [0, 55, 35, 10],
   roll: [0, 70, 25, 5],
   chest: [0, 50, 35, 15],
+  login: [0, 60, 30, 10],
 }
 
 /** A small, well-mixed hash so a roll is stable for the same source. */
