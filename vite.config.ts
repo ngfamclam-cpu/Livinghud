@@ -40,6 +40,8 @@ export default defineConfig({
         // window to close (an installed Android app almost never fully closes).
         skipWaiting: true,
         clientsClaim: true,
+        // Reminder notifications (public/push-sw.js, sent by api/push.ts).
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         runtimeCaching: [
           {

@@ -1358,3 +1358,6 @@ span.routine-done.ok { color: var(--good); }
 .login-track span.done { background: color-mix(in srgb, var(--good) 25%, transparent); border-color: var(--good); opacity: 1; }
 .login-track span.today { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .login-chest-box { animation: none; } }
+
+/* ---- Reminder notifications ---- */
+.reminder-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
