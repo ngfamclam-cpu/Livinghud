@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handle, type InboxItem } from './trigger'
+import { gameDayAt, handle, type InboxItem } from './trigger'
 import { memoryStore } from '../server/memoryStore'
 import type { Store } from '../server/blob'
 
@@ -84,5 +84,25 @@ describe('penalty status for the phone game lock', () => {
     expect((await status()).locked).toBe(false)
     // The status check never touches the completion inbox.
     expect(await inbox(store)).toEqual([])
+  })
+})
+
+describe('daily lock: games stay locked until a daily is cleared', () => {
+  it('locks each new game day until the app reports a clear, in the phone\'s time zone', async () => {
+    const store = memoryStore()
+    // 2026-12-27 15:00 UTC = 10:00 in New York (offset 300): game day 2026-12-27.
+    const noon = Date.UTC(2026, 11, 27, 15)
+    const status = async (at = noon) => (await handle(new Request(`${base}?t=${T}&status=1`), store, at)).json()
+    const set = (daily: object) => handle(new Request(`${base}?t=${T}&setstatus=1`, { method: 'POST', body: JSON.stringify({ locked: false, task: '', daily }) }), store)
+    await set({ on: true, clearedDay: '2026-12-26', offsetMin: 300, resetHour: 4 })
+    expect(await status()).toEqual({ locked: true, task: 'Open LivingHUD and clear 1 daily to unlock' })
+    await set({ on: true, clearedDay: '2026-12-27', offsetMin: 300, resetHour: 4 })
+    expect((await status()).locked).toBe(false)
+    // 3 a.m. the next morning still belongs to the 27th (reset at 4 a.m.); 5 a.m. is a new day.
+    expect((await status(Date.UTC(2026, 11, 28, 8))).locked).toBe(false)
+    expect((await status(Date.UTC(2026, 11, 28, 10))).locked).toBe(true)
+    await set({ on: false, clearedDay: '2026-12-01', offsetMin: 300, resetHour: 4 })
+    expect((await status()).locked).toBe(false)
+    expect(gameDayAt(noon, 300, 4)).toBe('2026-12-27')
   })
 })

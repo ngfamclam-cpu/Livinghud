@@ -1758,3 +1758,17 @@ export async function castSkill(id: string): Promise<string | null> {
   await announceProgress(summary)
   return null
 }
+
+/** Opens today's login chest (once a day): XP that grows with your streak, plus packs and eggs on milestone days. */
+export async function claimLoginChest(): Promise<void> {
+  const { summary } = await snapshot()
+  if (summary.login.claimedToday) return
+  const day = summary.today
+  const sourceId = `login-${day}`
+  if (await db.bonuses.where('sourceId').equals(sourceId).count()) return
+  const r = summary.login.next
+  await db.bonuses.add({ id: newId(), userId: LOCAL_USER, kind: 'login', day, sourceId, value: String(r.xp), createdAt: Date.now() })
+  if (r.pack) await dropLoot('login', sourceId, { minRarity: r.pack, girls: r.pack === 'legendary' ? 2 : 1 })
+  if (r.egg) await (await import('./extras')).maybeEgg('roll20', sourceId)
+  await announceProgress(summary)
+}

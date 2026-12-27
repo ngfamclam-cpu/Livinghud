@@ -31,7 +31,7 @@ const startOfDay = (day: string) => {
 }
 
 /** Saved moments: rolls, Red Gate clears, coupons (earned and used), wildcards (earned and used), job changes. */
-export type BonusKind = 'skilluse' | 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability' | 'chest' | 'badday' | 'block'
+export type BonusKind = 'login' | 'skilluse' | 'roll' | 'gate' | 'coupon' | 'coupon-use' | 'wildcard' | 'wildcard-use' | 'job' | 'hidden' | 'egg' | 'pet' | 'companion' | 'portrait' | 'ability' | 'chest' | 'badday' | 'block'
 
 export interface BonusRecord {
   id: string

@@ -9,6 +9,7 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
   const [minRate, setMinRate] = useState(current.minRate ?? DEFAULT_MIN_RATE)
   const [lockShop, setLockShop] = useState(current.lockShop)
   const [earnWeekend, setEarnWeekend] = useState(current.earnWeekend !== false)
+  const [dailyLock, setDailyLock] = useState(current.dailyLock !== false)
   const [nudgeCopied, setNudgeCopied] = useState(false)
   const [menu, setMenu] = useState<string[]>(current.menu)
   const [newItem, setNewItem] = useState('')
@@ -26,7 +27,7 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
   }
 
   const save = async () => {
-    await saveIncentiveSettings({ minRate, lockShop, menu, earnWeekend })
+    await saveIncentiveSettings({ minRate, lockShop, menu, earnWeekend, dailyLock })
     setSaved(true)
   }
   const copy = async () => {
@@ -121,7 +122,11 @@ export function IncentiveSettingsPanel({ player }: { player: Player }) {
         <button className="small" onClick={() => ensureTriggerToken()}>Set up phone links</button>
       ) : (
         <>
-          <p className="muted">While a Penalty Quest is open, your phone can refuse to open games or social apps. It unlocks by itself once you clear it.</p>
+          <p className="muted">Your phone refuses to open games or social apps (1) every day until you clear at least one daily in LivingHUD, and (2) while a Penalty Quest is open. It unlocks by itself, even with the app closed: the server knows your day.</p>
+          <label className="toggle-line">
+            <input type="checkbox" checked={dailyLock} onChange={e => { setDailyLock(e.target.checked); setSaved(false) }} />
+            <span>Daily lock: games stay locked each day until I clear 1 daily (press Save above)</span>
+          </label>
           <div className="row">
             <code className="grow link-code">{statusLink}</code>
             <button className="ghost small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>

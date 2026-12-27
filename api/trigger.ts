@@ -7,7 +7,9 @@
 // GET  /api/trigger?t=TOKEN&inbox=1             list waiting completions (the app)
 // POST /api/trigger?t=TOKEN&ack=1  {ids: [...]} remove handled completions (the app)
 // GET  /api/trigger?t=TOKEN&status=1            Penalty Zone status for a phone game lock: {locked, task}
-// POST /api/trigger?t=TOKEN&setstatus=1 {locked, task}  the app updates it when a Penalty Quest opens or clears
+// POST /api/trigger?t=TOKEN&setstatus=1 {locked, task, daily?}  the app updates it when a Penalty Quest opens or clears
+//      daily = {on, clearedDay, offsetMin, resetHour}: the daily lock (games stay locked each game day until
+//      the app reports a cleared daily for that day), worked out here so it holds while the app is closed
 // GET  /api/trigger?t=TOKEN&nudge=1             a reminder for MacroDroid: {nudge: "Water + vitamins" | null, left}
 // POST /api/trigger?t=TOKEN&setnudges=1 {items: [{title, at}]}  today's undone dailies and when you usually do them
 //
@@ -30,6 +32,20 @@ export interface InboxItem {
 
 const MAX_ITEMS = 200
 const RETRIES = 5
+
+interface DailyLock {
+  on: boolean
+  /** The latest game day the app reported a cleared daily (or a Recovery Day) for. */
+  clearedDay: string
+  /** The phone's Date.getTimezoneOffset() (minutes behind UTC). */
+  offsetMin: number
+  resetHour: number
+}
+
+/** The player's game day (YYYY-MM-DD) at a moment, in their time zone, with dailies resetting at resetHour. */
+export function gameDayAt(now: number, offsetMin: number, resetHour: number): string {
+  return new Date(now - offsetMin * 60_000 - resetHour * 3_600_000).toISOString().slice(0, 10)
+}
 
 export async function handle(request: Request, store: Store = blobStore, now = Date.now()): Promise<Response> {
   const url = new URL(request.url)
@@ -55,13 +71,17 @@ export async function handle(request: Request, store: Store = blobStore, now = D
     const statusPath = `status/${await sha256(token)}.json`
     if (request.method === 'GET' && url.searchParams.has('status')) {
       const stored = await store.read(statusPath)
-      let status = { locked: false, task: '' }
+      let status: { locked: boolean; task: string; daily?: DailyLock } = { locked: false, task: '' }
       try {
         if (stored) status = { ...status, ...JSON.parse(stored.body) }
       } catch {
         // A damaged status file reads as unlocked.
       }
-      return jsonResponse({ locked: !!status.locked, task: String(status.task ?? '').slice(0, 120) })
+      if (status.locked) return jsonResponse({ locked: true, task: String(status.task ?? '').slice(0, 120) })
+      if (status.daily?.on && status.daily.clearedDay !== gameDayAt(now, status.daily.offsetMin, status.daily.resetHour)) {
+        return jsonResponse({ locked: true, task: 'Open LivingHUD and clear 1 daily to unlock' })
+      }
+      return jsonResponse({ locked: false, task: '' })
     }
     // Nudges at your usual time (src/engine/motivation.ts usualMinute): the app keeps the list fresh.
     const nudgePath = `nudge/${await sha256(token)}.json`
@@ -86,8 +106,12 @@ export async function handle(request: Request, store: Store = blobStore, now = D
       return jsonResponse({ ok: true })
     }
     if (request.method === 'POST' && url.searchParams.has('setstatus')) {
-      const body = (await request.json().catch(() => ({}))) as { locked?: unknown; task?: unknown }
-      await store.write(statusPath, JSON.stringify({ locked: body.locked === true, task: typeof body.task === 'string' ? body.task.slice(0, 120) : '', at: now }))
+      const body = (await request.json().catch(() => ({}))) as { locked?: unknown; task?: unknown; daily?: Partial<DailyLock> }
+      const d = body.daily
+      const daily: DailyLock | undefined = d && typeof d === 'object'
+        ? { on: d.on === true, clearedDay: typeof d.clearedDay === 'string' ? d.clearedDay.slice(0, 10) : '', offsetMin: Number.isFinite(Number(d.offsetMin)) ? Math.max(-900, Math.min(900, Number(d.offsetMin))) : 0, resetHour: Number.isFinite(Number(d.resetHour)) ? Math.max(0, Math.min(23, Number(d.resetHour))) : 4 }
+        : undefined
+      await store.write(statusPath, JSON.stringify({ locked: body.locked === true, task: typeof body.task === 'string' ? body.task.slice(0, 120) : '', ...(daily ? { daily } : {}), at: now }))
       return jsonResponse({ ok: true })
     }
 

@@ -20,11 +20,12 @@ import { GoalsView } from './ui/goals/GoalsView'
 import { Finance } from './ui/finance/Finance'
 import { Collection, LootReveal } from './ui/loot/Loot'
 import { RankUp } from './ui/RankUp'
+import { LoginChest } from './ui/LoginChest'
 import { SkillsScreen } from './ui/Skills'
 import { Briefing } from './ui/Briefing'
 import { briefingSeen } from './ui/briefingSeen'
 import { customCard, dayKey, featureOn, setCustomCards, shopLock } from './engine'
-import { pushNudges, pushPenaltyStatus } from './db/triggers'
+import { pushNudges, pushPenaltyStatus, type DailyLockState } from './db/triggers'
 import { Desktop } from './ui/desktop/Desktop'
 import { CustomizeHud, MoreMenu, type MoreItem } from './ui/More'
 import { RewardsScreen } from './ui/extras/Extras'
@@ -131,7 +132,18 @@ export default function App() {
   const theme = (
     <>
       <ThemeApplier theme={featureOn(player, 'loot') && player.theme && summary.themes.includes(player.theme) ? player.theme : 'system'} />
-      <PenaltyStatusSync locked={!!lock} task={lock ? (summary.incentives?.penalty?.task ?? '') : ''} />
+      <PenaltyStatusSync
+        locked={!!lock}
+        task={lock ? (summary.incentives?.penalty?.task ?? '') : ''}
+        token={player.settings.triggerToken ?? ''}
+        daily={{
+          on: player.incentives?.dailyLock !== false,
+          // Today counts as cleared once any daily is done (or it's a Recovery Day, or there are no dailies).
+          clearedDay: summary.todayDone.size > 0 || summary.recoveryToday || !quests.some(q => q.kind === 'daily' && q.active) ? summary.today : 'none',
+          offsetMin: new Date().getTimezoneOffset(),
+          resetHour: player.settings.resetHour,
+        }}
+      />
       <NudgeSync items={nudgeItems(quests, data.completions, summary)} />
     </>
   )
@@ -147,6 +159,7 @@ export default function App() {
         <SystemToasts />
         {featureOn(player, 'cards') && <LootReveal />}
         <RankUp rank={summary.progression.hunter.rank} />
+        {!showBriefing && <LoginChest summary={summary} />}
         {theme}
       </>
     )
@@ -227,6 +240,7 @@ export default function App() {
         <SystemToasts />
         {featureOn(player, 'cards') && <LootReveal />}
         <RankUp rank={summary.progression.hunter.rank} />
+        {!showBriefing && <LoginChest summary={summary} />}
         {theme}
       </>
     )
@@ -254,6 +268,7 @@ export default function App() {
       <SystemToasts />
       {featureOn(player, 'cards') && <LootReveal />}
         <RankUp rank={summary.progression.hunter.rank} />
+        {!showBriefing && <LoginChest summary={summary} />}
       {theme}
     </>
   )
@@ -281,10 +296,12 @@ function NudgeSync({ items }: { items: { title: string; at: number }[] }) {
   return null
 }
 
-function PenaltyStatusSync({ locked, task }: { locked: boolean; task: string }) {
+function PenaltyStatusSync({ locked, task, daily, token }: { locked: boolean; task: string; daily: DailyLockState; token: string }) {
+  const key = JSON.stringify(daily)
   useEffect(() => {
-    void pushPenaltyStatus(locked, task)
-  }, [locked, task])
+    // Re-sends when phone links are first set up (token appears), too.
+    if (token) void pushPenaltyStatus(locked, task, JSON.parse(key))
+  }, [locked, task, key, token])
   return null
 }
 
