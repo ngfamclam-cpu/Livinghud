@@ -26,6 +26,11 @@ describe('push api', () => {
     expect(await (await handle(new Request(`${base}?cron=1`), store, Date.UTC(2026, 11, 28, 1, 10), sender)).json()).toMatchObject({ sent: 0 })
     expect(sent).toHaveLength(1)
     expect((await handle(post('test=1', {}), store, noon, sender)).status).toBe(200)
+    const info = await (await handle(post('info=1', {}), store, noon)).json()
+    expect(info).toMatchObject({ subscribed: true, cronAt: Date.UTC(2026, 11, 28, 1, 10), today: '2026-12-27', clearedDay: '2026-12-27', sentToday: ['12:00', '20:00'], lastSentAt: noon, lastError: null })
+    // A refused push shows its reason in the status check and the test button.
+    const broken: Sender = async () => { throw Object.assign(new Error('x'), { statusCode: 403, body: 'invalid VAPID' }) }
+    expect(await (await handle(post('test=1', {}), store, noon, broken)).json()).toMatchObject({ detail: '403 invalid VAPID' })
   })
   it('refuses unknown saves and drops expired subscriptions', async () => {
     const store = memoryStore()

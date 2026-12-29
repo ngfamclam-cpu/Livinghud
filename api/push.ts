@@ -5,6 +5,7 @@
 // POST /api/push?unsubscribe=1 x-sync-key
 // POST /api/push?status=1      x-sync-key   { clearedDay, streak }   the app reports when a daily gets cleared
 // POST /api/push?test=1        x-sync-key   sends a test notification now
+// POST /api/push?info=1      x-sync-key   status check: subscribed?, times, last server check, last send, last error
 // GET  /api/push?cron=1                     sends the reminders that are due (Vercel Cron, every hour)
 //
 // Only sync codes with a cloud save can subscribe. The cron call is safe to repeat:
@@ -12,10 +13,15 @@
 
 import webpush from 'web-push'
 import { blobStore, jsonResponse, normalizeKey, sha256, storageError, type Store } from '../server/blob.js'
-import { dueReminders, reminderMessage, type ReminderSub } from '../server/reminders.js'
+import { dueReminders, gameDayAt, reminderMessage, type ReminderSub } from '../server/reminders.js'
 
 const KEYS_PATH = 'push/vapid.json'
 const SUBS_PATH = 'push/subs.json'
+const CRON_PATH = 'push/cron.json'
+const errText = (e: unknown) => {
+  const x = e as { statusCode?: number; body?: string; message?: string }
+  return `${x.statusCode ?? ''} ${x.body || x.message || String(e)}`.trim().slice(0, 200)
+}
 const env = () => (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
 
 export type Sender = (sub: ReminderSub['subscription'], payload: string, keys: { publicKey: string; privateKey: string }) => Promise<{ gone: boolean }>
@@ -75,6 +81,7 @@ export async function handle(request: Request, store: Store = blobStore, now = D
       const subs: Subs = stored ? JSON.parse(stored.body) : {}
       const keys = await vapidKeys(store)
       const sentNow: Record<string, string[]> = {}
+      const results: Record<string, { at?: number; error?: string }> = {}
       const gone: string[] = []
       let count = 0
       for (const [id, sub] of Object.entries(subs)) {
@@ -85,17 +92,29 @@ export async function handle(request: Request, store: Store = blobStore, now = D
         if (!live.length) continue
         const index = sub.times.indexOf(live[live.length - 1].time)
         const msg = reminderMessage(index, sub.times.length, sub.streak)
-        const r = await send(sub.subscription, JSON.stringify({ ...msg, tag: 'livinghud-reminder', url: '/' }), keys).catch(() => ({ gone: false }))
-        if (r.gone) gone.push(id)
-        else count++
+        try {
+          const r = await send(sub.subscription, JSON.stringify({ ...msg, tag: 'livinghud-reminder', url: '/' }), keys)
+          if (r.gone) gone.push(id)
+          else {
+            count++
+            results[id] = { at: now }
+          }
+        } catch (e) {
+          results[id] = { error: errText(e) }
+        }
       }
       if (Object.keys(sentNow).length || gone.length) {
         await updateSubs(store, s => {
           for (const id of gone) delete s[id]
-          for (const [id, list] of Object.entries(sentNow)) if (s[id]) s[id] = { ...s[id], sent: [...s[id].sent, ...list].slice(-20) }
+          for (const [id, list] of Object.entries(sentNow)) {
+            if (!s[id]) continue
+            const r = results[id]
+            s[id] = { ...s[id], sent: [...s[id].sent, ...list].slice(-20), ...(r?.at ? { lastSentAt: r.at, lastError: undefined } : {}), ...(r?.error ? { lastError: r.error } : {}) }
+          }
           return s
         })
       }
+      await store.write(CRON_PATH, JSON.stringify({ at: now, subs: Object.keys(subs).length, sent: count }))
       return jsonResponse({ ok: true, sent: count, removed: gone.length })
     }
 
@@ -135,12 +154,33 @@ export async function handle(request: Request, store: Store = blobStore, now = D
       })
       return ok ? jsonResponse({ ok: true }) : jsonResponse({ error: 'busy' }, 503)
     }
+    if (url.searchParams.has('info')) {
+      const stored = await store.read(SUBS_PATH)
+      const sub = stored ? (JSON.parse(stored.body) as Subs)[hash] : undefined
+      const cron = await store.read(CRON_PATH)
+      const cronAt = cron ? (JSON.parse(cron.body) as { at?: number }).at ?? null : null
+      if (!sub) return jsonResponse({ subscribed: false, cronAt })
+      return jsonResponse({
+        subscribed: true,
+        cronAt,
+        times: sub.times,
+        clearedDay: sub.clearedDay,
+        today: gameDayAt(now, sub.offsetMin, sub.resetHour),
+        sentToday: sub.sent.filter(x => x.startsWith(gameDayAt(now, sub.offsetMin, sub.resetHour))).map(x => x.split('|')[1]),
+        lastSentAt: sub.lastSentAt ?? null,
+        lastError: sub.lastError ?? null,
+      })
+    }
     if (url.searchParams.has('test')) {
       const stored = await store.read(SUBS_PATH)
       const sub = stored ? (JSON.parse(stored.body) as Subs)[hash] : undefined
       if (!sub) return jsonResponse({ error: 'not-subscribed' }, 404)
-      const r = await send(sub.subscription, JSON.stringify({ title: '⚔️ LivingHUD reminders are on', body: 'This is what a reminder looks like. Go clear a daily!', tag: 'livinghud-test', url: '/' }), await vapidKeys(store))
-      return r.gone ? jsonResponse({ error: 'gone' }, 410) : jsonResponse({ ok: true })
+      try {
+        const r = await send(sub.subscription, JSON.stringify({ title: '⚔️ LivingHUD reminders are on', body: 'This is what a reminder looks like. Go clear a daily!', tag: 'livinghud-test', url: '/' }), await vapidKeys(store))
+        return r.gone ? jsonResponse({ error: 'gone' }, 410) : jsonResponse({ ok: true })
+      } catch (e) {
+        return jsonResponse({ error: 'push-failed', detail: errText(e) }, 502)
+      }
     }
     return jsonResponse({ error: 'unknown' }, 400)
   } catch (e) {

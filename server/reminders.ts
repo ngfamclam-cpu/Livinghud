@@ -15,6 +15,9 @@ export interface ReminderSub {
   streak: number
   /** Reminders already sent, "YYYY-MM-DD|HH:MM" (the last 20). */
   sent: string[]
+  /** Last successful send and last send error, for the status check in Settings. */
+  lastSentAt?: number
+  lastError?: string
 }
 
 /** Reminders more than this late are skipped (so an outage doesn't fire a backlog). */
