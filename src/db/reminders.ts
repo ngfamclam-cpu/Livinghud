@@ -79,7 +79,42 @@ export async function disableReminders(): Promise<void> {
 export async function testReminder(): Promise<ReminderOutcome> {
   const res = await post('test=1', {})
   if (res?.ok) return { ok: true }
-  return { ok: false, message: res?.status === 404 || res?.status === 410 ? 'This phone isn’t subscribed. Turn reminders off and on again.' : 'Couldn’t send a test. Check your connection.' }
+  if (res?.status === 404 || res?.status === 410) return { ok: false, message: 'This phone isn’t subscribed. Tap Turn on reminders again.' }
+  const detail = res ? ((await res.json().catch(() => ({}))) as { detail?: string; error?: string }) : null
+  return { ok: false, message: detail?.detail ? `The push service refused it: ${detail.detail}` : detail?.error ? `Server problem: ${detail.error}` : 'Couldn’t reach the server. Check your connection.' }
+}
+
+export interface ReminderInfo {
+  subscribed: boolean
+  cronAt: number | null
+  times?: string[]
+  clearedDay?: string
+  today?: string
+  sentToday?: string[]
+  lastSentAt?: number | null
+  lastError?: string | null
+}
+
+/** What the server knows about this phone's reminders, for the status check. */
+export async function reminderInfo(): Promise<ReminderInfo | { error: string }> {
+  if (!syncKey()) return { error: 'Cloud sync is off on this phone, so reminders can’t work. Turn on sync in Settings.' }
+  const res = await post('info=1', {})
+  if (!res) return { error: 'Couldn’t reach the server.' }
+  if (!res.ok) return { error: `Server problem (${res.status}).` }
+  return (await res.json()) as ReminderInfo
+}
+
+/** This phone's side: permission and whether the browser still has a push subscription. */
+export async function localReminderState(): Promise<{ permission: string; pushSub: boolean; installed: boolean }> {
+  const permission = 'Notification' in window ? Notification.permission : 'unsupported'
+  let pushSub = false
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    pushSub = !!(await reg?.pushManager.getSubscription())
+  } catch {
+    pushSub = false
+  }
+  return { permission, pushSub, installed: matchMedia('(display-mode: standalone)').matches }
 }
 
 function rememberStatus(clearedDay: string, streak: number) {
